@@ -24,10 +24,11 @@ export const SWINGS = {
   chop: [[0, 0, 0, 0, 0, 0, 0, 0], [.22, -.03, .06, -.03, .1, -.04, -.24, .4], [HIT, -.15, .15, -.12, -.08, .14, .36, -.7], [.47, -.17, .11, -.1, -.12, .16, .44, -.8], [1, 0, 0, 0, 0, 0, 0, 0]], // axe: from the shoulder, across
   dig: [[0, 0, 0, 0, 0, 0, 0, 0], [.23, -.06, .07, -.02, .12, 0, 0, .5], [HIT, -.13, .16, -.14, -.1, .06, .06, -.8], [.48, -.13, .12, -.11, -.14, .06, .06, -.92], [1, 0, 0, 0, 0, 0, 0, 0]], // pickaxe: straight down
   bash: [[0, 0, 0, 0, 0, 0, 0, 0], [.2, 0, .05, .06, .14, -.05, -.1, .2], [HIT, -.16, .12, -.26, -.08, .12, .15, -.35], [.47, -.15, .08, -.2, -.1, .1, .12, -.3], [1, 0, 0, 0, 0, 0, 0, 0]], // rock, fist
+  smash: [[0, 0, 0, 0, 0, 0, 0, 0], [.22, .02, .05, .05, .16, 0, .04, 0], [HIT, -.03, 0, -.2, -.18, .04, -.04, 0], [.47, -.03, -.02, -.17, -.22, .04, -.04, 0], [1, 0, 0, 0, 0, 0, 0, 0]], // a rock: lifted and pulled back, then brought down and forward onto what it hits
   slash: [[0, 0, 0, 0, 0, 0, 0, 0], [.18, -.02, .06, -.03, .05, -.1, -.4, .1], [HIT, -.16, .12, -.14, -.02, .18, .6, -.5], [.5, -.21, .1, -.12, -.03, .22, .7, -.5], [1, 0, 0, 0, 0, 0, 0, 0]], // knife: right to left
 };
 const strike = (id = '', t) => {
-  const K = SWINGS[id.includes('hatchet') ? 'chop' : id.includes('pickaxe') ? 'dig' : id === 'knife' || id === 'machete' ? 'slash' : 'bash']; let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++;
+  const K = SWINGS[id.includes('hatchet') ? 'chop' : id.includes('pickaxe') ? 'dig' : id === 'knife' || id === 'machete' ? 'slash' : id === 'rock' ? 'smash' : 'bash']; let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++;
   const a = K[i], b = K[i + 1]; let k = Math.min(1, (t - a[0]) / (b[0] - a[0])); k = i === 1 ? k * k * k : k * k * (3 - 2 * k); // the blow itself speeds up until it lands
   return a.slice(1).map((v, j) => v + (b[j + 1] - v) * k);
 };
@@ -232,8 +233,10 @@ export class View {
         vec3 sk = see(normalize(rd)); if (away > .01) sk = mix(sk, sk * .3 + see(normalize(rd + vec3(.1, .13, -.07))) * .35 + see(normalize(rd + vec3(-.13, .3, .1))) * .35, away); vec3 body = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse; float al = 1. - (1. - fr) * (1. - diffuseColor.a); outgoingLight = (sk * fr + body * diffuseColor.a * (1. - fr) + reflectedLight.directSpecular) / max(al, .02); diffuseColor.a = al * edge;
         #ifdef USE_FOG
         if (below) { // from under the water the whole sky shrinks into a bright round window that the waves pull about; around it the surface is a mirror
-          vec3 vw = inverseTransformDirection(-eye, viewMatrix), Nw = normalize(vec3(-sl.x * 1.3, 1., -sl.y * 1.3)); float co = max(.0, dot(vw, Nw)), s2 = 1.777 * (1. - co * co), win = smoothstep(1.03, .9, s2); vec3 o = 1.333 * vw + (sqrt(max(0., 1. - s2)) - 1.333 * co) * Nw; o.y = max(o.y, .02); o = normalize(o);
-          outgoingLight = mix(fogColor * 1.25, see(o) * vec3(.62, .92, .95) + uSunC * pow(max(0., dot(o, uSunD)), 220.) * vec3(1.6, 2., 1.9), win) * (1. - foam * .45); diffuseColor.a = 1.; }
+          float calmd = 1. - .75 * smoothstep(3., 28., off); vec2 sb = sl * calmd; // far off, the small ripples blur together instead of glittering
+          vec3 vw = inverseTransformDirection(-eye, viewMatrix), Nw = normalize(vec3(-sb.x * 1.1, 1., -sb.y * 1.1)); float co = max(.0, dot(vw, Nw)), s2 = 1.777 * (1. - co * co), win = smoothstep(1.08, .78, s2); vec3 o = 1.333 * vw + (sqrt(max(0., 1. - s2)) - 1.333 * co) * Nw; o.y = max(o.y, .02); o = normalize(o);
+          vec3 mirror = fogColor * (1.08 + .35 * clamp(sb.x - sb.y, -.6, .6)) + fogColor * .5 * smoothstep(.75, .98, s2) * (1. - win); // outside the window the surface mirrors the water below, a little lighter near its rim
+          outgoingLight = mix(mirror, (see(o) * vec3(.55, .85, .88) + uSunC * pow(max(0., dot(o, uSunD)), 160.) * vec3(1.2, 1.6, 1.5)) * .85, win) * (1. - foam * .45); diffuseColor.a = 1.; }
         #endif
         #include <opaque_fragment>`);
     };
@@ -272,6 +275,12 @@ export class View {
     const junk = {}; for (const o of this.w.litter ?? []) (junk[o.k + Math.floor(o.x / BLOCK) + ',' + Math.floor(o.z / BLOCK)] ??= []).push(o); // rubbish: only to look at
     for (const l of Object.values(junk)) { const m = new THREE.InstancedMesh(M.litterGeo(l[0].k), M.nodeMat('drum'), l.length); m.receiveShadow = true; this.s.add(m);
       l.forEach((o, i) => { tmp.position.set(o.x, o.y - .01, o.z); tmp.rotation.set(0, o.r, 0); tmp.quaternion.premultiply(this.tilt(o.x, o.z, .5)); tmp.scale.setScalar(1); tmp.updateMatrix(); m.setMatrixAt(i, tmp.matrix); const k = .8 + (i * 37 % 100) / 400; m.setColorAt(i, c.setRGB(k, k, k)); });
+      m.computeBoundingSphere(); this.blocks.push({ far: m, ball: m.boundingSphere, small: true }); }
+    const sway = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); // seaweed: the higher a point, the further the water moves it
+    sway.onBeforeCompile = s => { s.uniforms.uT = M.TIME; s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position; { vec4 o = instanceMatrix * vec4(0., 0., 0., 1.); float k = max(0., position.y); k *= k; float ph = uT * .85 + o.x * .37 + o.z * .23 + position.y * 1.3; transformed.x += sin(ph) * .1 * k; transformed.z += cos(ph * .77 + 1.3) * .08 * k; }'); };
+    const bed = {}; for (const o of this.w.weeds ?? []) (bed[o.k + Math.floor(o.x / BLOCK) + ',' + Math.floor(o.z / BLOCK)] ??= []).push(o);
+    for (const l of Object.values(bed)) { const m = new THREE.InstancedMesh(M.weedGeo(l[0].k), sway, l.length); this.s.add(m);
+      l.forEach((o, i) => { tmp.position.set(o.x, o.y - .03, o.z); tmp.rotation.set(0, o.r, 0); tmp.scale.set(o.s, o.s * o.t, o.s); tmp.updateMatrix(); m.setMatrixAt(i, tmp.matrix); });
       m.computeBoundingSphere(); this.blocks.push({ far: m, ball: m.boundingSphere, small: true }); }
     this.cells = new Map(); this.lawn = new Map();
   }
@@ -450,7 +459,7 @@ export class View {
     if (it?.kind === 'gun') { R.position.set(.16, -.16, long ? -.3 : -.46); a = arm(1, long ? [.95, 0, -.25] : [1.2, 0, 0], long ? [1.65, 0, -.5] : [1.75, 0, -.28]); a.position.set(0, long ? -.026 : -.05, long ? .1 : .045); R.add(item, a); if (long) { const l = this.hl = arm(-1, [.1, 0, -2.5], [-.62, 0, -2.35]); l.position.set(-.005, -.022, -.36); R.add(l); } }
     else if (it?.kind === 'bow') { R.position.set(-.08, -.08, -.62); R.rotation.z = -.35; a = arm(-1, [H, 0, 0], [1.85, 0, -.1]); item.position.z = .02; R.add(item, a); const ar = this.hArrow = M.itemMesh('arrow'); ar.rotation.x = -H; ar.position.set(.02, .02, -.1); R.add(ar); const l = this.hl = arm(1, [1.35, .3, 0], [1.75, 0, -.75]); l.position.set(.03, -.01, .2); R.add(l); }
     else if (it?.thrust) { R.position.set(.27, -.2, -.42); a = arm(1, [0, 0, -2.2], [-.75, 0, -2.25]); item.rotation.set(-H + .1, 0, .1); R.add(item, a); }
-    else if (id === 'rock') { R.position.set(.235, -.175, -.47); a = arm(1, [H - .12, -.3, 0], [1.86, 0, -.32], 2); a.children[0].add(item); this.hItem = null; R.add(a); } // it sits in the hand and turns with it
+    else if (id === 'rock') { R.position.set(.12, -.075, -.4); a = arm(1, [H - .12, -.3, 0], [1.86, 0, -.32], 2); a.quaternion.setFromAxisAngle(V(0, 1, 0).applyEuler(a.children[1].rotation).normalize(), 1.2); item.scale.setScalar(1.35); a.children[0].add(item); this.hItem = null; R.add(a); } // a big stone resting on the palm, the fingers curled under it, held up in front
     else if (id === 'torch') { R.position.set(.31, -.25, -.62); a = arm(1, [H - .25, 0, 0], [1.84, 0, -.3]); item.rotation.set(-.3, 0, -.16); item.scale.setScalar(.8); R.add(item, a); }
     else if (it?.kind === 'tool') { R.position.set(.25, -.19, -.5); const x = -.12; a = arm(1, [x + H - .06, 0, 0], [1.88, 0, -.3]); item.rotation.set(x, id === 'knife' || id === 'machete' ? .3 : 1.45, .06); item.scale.setScalar(it.build ? .8 : .9); R.add(item, a); }
     else if (it?.kind === 'live') { R.position.set(.02, -.285, -.64); item.scale.setScalar(.72); item.position.set(0, -.13, 0); item.rotation.set(.1, -H + .3, 0); a = arm(1, [2.3, 0, -.7], [2.3, 0, -.7]); a.children[0].rotateY(1.9); a.position.set(.11, .035, .12); const l = arm(-1, [2.2, 0, -.55], [2.2, 0, -.55]); l.children[0].rotateY(1.9); l.position.set(-.16, .06, .12); R.add(item, a, l); } // a fat hen lying across both arms
@@ -493,7 +502,9 @@ export class View {
   // ------------------------------------------------------------ every frame
   den() { const c = this.cam.position, s = this.w.caveAt(c.x, c.z); if (!s) return 1; const k = CAVES[s.den], a = Math.cos(s.rot), b = Math.sin(s.rot), x = c.x - s.x, z = c.z - s.z, X = x * a - z * b, Z = x * b + z * a, y = c.y - s.y; return 1 + 1.35 * clamp(.5 - hollow(k, X, y, Z) * .6) * (1 - lit(k, X, y, Z)); } // in a dark cave the eye opens wide, and the land outside looks glaring
   frame(dt) {
-    this.time += dt; M.TIME.value = this.time; const c = this.cam.position, sd = this.sd, under = c.y < -.05; if (under !== this.under) { this.under = under; this.fog.near = under ? 1 : 90; this.fog.far = under ? 26 : FAR; this.dome.visible = !under; }
+    this.time += dt; M.TIME.value = this.time; const c = this.cam.position, sd = this.sd, under = c.y < -.05; if (under !== this.under) { this.under = under; this.fog.near = under ? 1 : 90; this.fog.far = under ? 26 : FAR; this.dome.visible = !under;
+      if (!this.murk) { this.murk = new THREE.Mesh(new THREE.SphereGeometry(300, 16, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide, depthWrite: false })); this.murk.renderOrder = -10; this.murk.frustumCulled = false; this.s.add(this.murk); } this.murk.visible = under; } // under water nothing is far enough to see past: a shell of pure fog closes every gap
+    if (this.murk?.visible) this.murk.position.copy(c);
     this.light(dt); this.dome.position.copy(c); this.grass(); this.near(); // the sun moves in every frame, so shadows glide
     { const a = V(sd.z, 0, -sd.x).normalize(), b = V(0, 0, 0).crossVectors(sd, a), t = 84 / 2048, u = Math.round(c.dot(a) / t) * t, v = Math.round(c.dot(b) / t) * t; this.sun.target.position.set(0, 0, 0).addScaledVector(a, u).addScaledVector(b, v).addScaledVector(sd, c.dot(sd)); } this.sun.position.copy(this.sun.target.position).addScaledVector(sd, 120); // in whole dots of the shadow picture: no shimmering edges
     const away = (p, q = 0) => Math.hypot(p.x - c.x, p.z - c.z) - q; // far things are lost in the haze

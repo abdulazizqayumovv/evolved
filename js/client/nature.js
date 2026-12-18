@@ -173,6 +173,12 @@ const CARD = 0xa67a4a, LITTER = {
 };
 function bottle(b, c, k, x = 0, z = 0, a = 0) { const s = Math.sin(a / 57.3), q = Math.cos(a / 57.3), P = d => [x - q * d, .035, z + s * d]; b.as(IRON).cyl(c, .035, .035, .19, 14, ...P(0), 0, a, 90).cyl(c, .035, .013, .05, 14, ...P(-.12), 0, a, 90).cyl(c, .013, .013, .06, 10, ...P(-.175), 0, a, 90).cyl(k ? 0x9b7a36 : c, .016, .016, .012, 10, ...P(-.205), 0, a, 90); b.as(null); } // lying on its side, its neck to one end
 export const litterGeo = k => once('litter' + k, () => { const b = new Build(k.length * 7 + 5); LITTER[k](b); return b.geo(); });
+// ---------------------------------------------------------------- seaweed on the bottom of the shallows, swaying with the water (the sway is in the material)
+const WEEDS = {
+  kelp(b) { for (let i = 0; i < 6; i++) b.frond(i % 2 ? 0x3b4a1d : 0x4a5222, 0x8a8a34, Math.cos(i * 2.4) * .07, 0, Math.sin(i * 2.4) * .07, i * 61, { len: 1.5 + (i % 3) * .3, w: .12, lift: 84 - (i % 3) * 5, droop: 12, n: 7, fold: .12, round: .3, teeth: 0 }); }, // long brown-green ribbons
+  weed(b) { for (let i = 0; i < 11; i++) b.frond(i % 2 ? 0x2c5520 : 0x416628, 0x86a84c, Math.cos(i * 1.9) * .05, 0, Math.sin(i * 1.9) * .05, i * 33, { len: .32 + (i % 4) * .07, w: .045, lift: 66 + (i % 3) * 8, droop: 35, n: 4, fold: .2, round: .4, teeth: 0 }); }, // a tuft of sea grass
+};
+export const weedGeo = k => once('weed' + k, () => { const b = new Build(k.length * 11 + 3); WEEDS[k](b); return b.geo(); });
 
 export const nodeGeo = (t, far = false) => once(`n${t}${far}`, () => { const b = new Build(t.length * 13 + 3); if (t.endsWith('_part')) b.as(WOOD); NODE[t](b, far); return b.geo(); });
 export const leafy = t => ['oak', 'pine', 'palm', 'berry', 'blueberry', 'blackberry'].includes(t);

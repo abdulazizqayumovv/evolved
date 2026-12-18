@@ -12,7 +12,7 @@ export { MAT, PLANT, METAL, TREE, TFAR, TSMALL, LEAFSHADE, setRich, TIME, FLAME,
 export { Person, ahead, armParts, GRIP, ELBOW } from './people.js';
 export { Horse } from './horse.js';
 import { FRUIT } from './nature.js';
-export { CHUNKS, chunkGeo, nodeGeo, litterGeo, nodeMat, leafy, stumpGeo, grassGeo, kindOf, girth, pebbleGeo, fernGeo, siteGeo, siteMat, siteKind, caveGeo } from './nature.js';
+export { CHUNKS, chunkGeo, nodeGeo, litterGeo, weedGeo, nodeMat, leafy, stumpGeo, grassGeo, kindOf, girth, pebbleGeo, fernGeo, siteGeo, siteMat, siteKind, caveGeo } from './nature.js';
 
 // ---------------------------------------------------------------- items. Grip at the origin, tools point up (+y), guns point forward (-z)
 const WOODC = 0x8b5f38, DARKW = 0x694526, STONEC = 0x8f9698, IRONC = 0x78848c, STEELC = 0xc4cfd6, BRASS = 0xcf9f45, BONE = 0xeee6cf, ROPE = 0xc7a66a, EDGE = 0xc3ced5, col = new THREE.Color();

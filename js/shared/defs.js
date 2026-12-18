@@ -5,6 +5,13 @@ export const ISLAND = 6;            // saves from before this version stood on a
 export const TICK = 20;             // host simulation steps per second
 export const SNAP_EVERY = 2;        // send positions every N ticks (10 per second) to other computers; the own screen gets every tick
 export const MAX_PLAYERS = 30;      // real players in one world
+// The game's maker holds the private half of this key (dev-key.txt, never in the repository). A player who signs the
+// host's random word with it gets the dev cheats: F2 noclip, F3 speed, F4 full bars. Nobody else can make that signature
+export const DEV_PUB = { kty: 'EC', crv: 'P-256', x: 'JrDEtUmQvkZOc1flll7Pk3Wli0DAapAm6jBOC0UsY8o', y: 'S__Pdr5qKnk7I7VXesx_DAZmQ2HzaHIkb0pOfG5Oc8w' };
+export const DEV_WORD = w => 'evolved-dev:' + w;
+export const OXYGEN = { secs: 45, back: 3, hurt: 8 }; // seconds of air under water, seconds to fill up again at the surface, damage each second without air
+export const underwater = (w, p) => { const e = p.y + eye(p); return !p.boat && e < -.15 && w.h(p.x, p.z) < e - .1; }; // the head under the surface
+export const NUT_SHAKE = { chance: .15, most: 2 }; // each blow on a palm with coconuts may knock one down, at most two before it falls
 export const POPULATION = 21;       // bots fill the world up to this: 19 players -> 2 bots, 21 -> 0
 export const VIEW_DIST = 140;       // positions further away are not sent
 
@@ -54,7 +61,8 @@ export const BOAT = { num: 20, hp: 250, each: 3, seats: [1.2, .05, -1.1], floor:
 // Falling: the first metres are free, then every metre costs health. About 12 metres kill, whatever you wear. Water catches you.
 export const FALL = { free: 3.6, each: 11.5 }, fallHurt = drop => Math.max(0, drop - FALL.free) * FALL.each;
 // Ground steeper than this does not hold anybody: you slide down and cannot jump off it
-export const STEEP = .85;
+export const STEEP = .85;   // where the ground turns to bare rock
+export const CLIMB = 1.0;   // the slope people can still walk up (about 45 degrees); steeper, they slide back down
 
 export const botCount = players => Math.max(0, POPULATION - players);
 
@@ -260,9 +268,9 @@ export const RECIPE_TABS = ['Tools', 'Weapons', 'Base', 'Clothing', 'Materials']
 // ---------------------------------------------------------------- resource nodes
 // tree: falls over, leaves a stump and grows back. pick: taken with E. crown: how low and how wide the branches are
 export const NODES = {
-  palm:   { name: 'Palm', g: 0, hp: 155, gives: 'wood',     r: .34, h: 8,   time: 200, tree: true, crown: [5, 2.6], drops: ['coconut', 2, 3] }, // only the one in four that bears nuts
+  palm:   { name: 'Palm', g: 0, hp: 155, gives: 'wood',     r: .34, h: 8,   time: 200, tree: true, crown: [5, 2.6], drops: ['coconut', 2, 3], felled: [5, 9] }, // only the one in four that bears nuts; felled: leaves from the crown when it comes down
   pine:   { name: 'Pine', g: 0, hp: 170, gives: 'wood',     r: .42, h: 12,  time: 240, tree: true, crown: [3.3, 3] },
-  oak:    { name: 'Oak', g: 0, hp: 190, gives: 'wood',     r: .5,  h: 9,   time: 260, tree: true, crown: [3.4, 3.2] },
+  oak:    { name: 'Oak', g: 0, hp: 190, gives: 'wood',     r: .5,  h: 9,   time: 260, tree: true, crown: [3.4, 3.2], felled: [8, 14] }, // a pine's needles are no use, so it gives none
   stone:  { name: 'Stone', g: 1, hp: 150, gives: 'stone',    r: 1.0, h: 1.3, time: 240 },
   iron:   { name: 'Iron ore', g: 1, hp: 66,  gives: 'iron_ore', r: 1.0, h: 1.4, time: 300, rate: .45 },
   sulfur: { name: 'Sulfur', g: 1, hp: 60,  gives: 'sulfur',   r: 1.0, h: 1.4, time: 320, rate: .45 },
@@ -367,9 +375,9 @@ export const ANIMALS = {
   chicken: { num: 12, name: 'Hen', hp: 10,  walk: .8,  run: 4.6, n: 40, r: .32, h: .55, time: 45, live: 'hen', loot: { raw_chicken: 2, feather: 6, bone: 1 }, parts: 1 },
   rooster: { num: 17, name: 'Rooster', hp: 14,  walk: .9,  run: 5,   n: 12, r: .34, h: .68, time: 60, live: 'rooster', loot: { raw_chicken: 3, feather: 9, bone: 1 }, parts: 1 },
   gull:    { num: 13, name: 'Seagull', hp: 10,  walk: .6,  run: 7,   n: 34, r: .35, h: .5, fly: true, time: 45, loot: { raw_gull: 1, feather: 8, bone: 1 }, parts: 1 },
-  sardine: { num: 14, name: 'Sardine', hp: 6,   walk: 1.2, run: 4.2, n: 40, r: .32, h: .3, swim: true, time: 40, loot: { raw_sardine: 2 }, parts: 1 },
-  salmon:  { num: 15, name: 'Salmon',  hp: 12,  walk: 1.4, run: 4.6, n: 34, r: .38, h: .4, swim: true, time: 50, loot: { raw_salmon: 2 }, parts: 1 },
-  tuna:    { num: 16, name: 'Tuna',    hp: 18,  walk: 1.6, run: 5,   n: 20, r: .5,  h: .5, swim: true, time: 70, loot: { raw_tuna: 2 }, parts: 1 },
+  sardine: { num: 14, name: 'Sardine', hp: 6,   walk: 1.2, run: 4.2, n: 150, school: 5, r: .32, h: .3, swim: true, time: 40, loot: { raw_sardine: 2 }, parts: 1 }, // school: how many swim together
+  salmon:  { num: 15, name: 'Salmon',  hp: 12,  walk: 1.4, run: 4.6, n: 90, school: 3, r: .38, h: .4, swim: true, time: 50, loot: { raw_salmon: 2 }, parts: 1 },
+  tuna:    { num: 16, name: 'Tuna',    hp: 18,  walk: 1.6, run: 5,   n: 45, school: 3, r: .5,  h: .5, swim: true, time: 70, loot: { raw_tuna: 2 }, parts: 1 },
 };
 export const ANIMAL_BY_NUM = Object.fromEntries(Object.entries(ANIMALS).map(([k, a]) => [a.num, k]));
 

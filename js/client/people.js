@@ -203,6 +203,8 @@ let makeItem = () => new THREE.Object3D(), inverse = null; export const setItemM
 // Everything people can wear and be, in small portions: made before it is needed, so that nobody's arrival stops the picture
 export const ahead = (first, then) => { // first: the outfits in the menu; then() is called when those two can be drawn in full detail
   const l = [], dress = (eq, far) => l.push(() => { const p = new Person([0, 0, 0, 0], far); p.wear(eq); p.free(); }), c = SKINS[0]; l.push(() => F.headSkin(c, 0), () => F.bodySkin(c, 0, 0), () => F.hand(c, 0, 1, 0), () => F.hand(c, 1, 1, 0), () => F.foot(c, 1, 0)); for (const eq of first) { eq.forEach(id => dress([id])); dress(eq); } l.push(then); dress([]); dress([], true); for (let i = 1; i < HAIR.length; i++) l.push(() => hairBase(0, i)); for (let i = 2; i < BEARD.length; i++) l.push(() => hairBase(1, i)); for (const id in ITEMS) if (ITEMS[id].slot) { dress([id]); dress([id], true); } return l; };
+// How each kind hangs on the back: the long axis leans to one shoulder; flip turns it end over end, roll about its length
+const SLING = { gun: { x: 0, y: .3, z: .15, lean: .62, flip: true, roll: 0 }, spear: { x: 0, y: .34, z: .14, lean: .5, flip: false, roll: 0 }, bow: { x: 0, y: .3, z: .16, lean: .75, flip: false, roll: Math.PI / 2 } };
 export class Person {
   constructor(look, far) {
     this.g = new THREE.Group(); this.g.rotation.order = 'YXZ'; this.hips = new THREE.Group(); this.g.add(this.hips); this.j = { hips: this.hips };
@@ -230,6 +232,13 @@ export class Person {
     this.feet.forEach((m, i) => { m.geometry = feet ? F.boot(BOOTS[feet][0], sides[i], far, BOOTS[feet][1]) : F.foot(sk, sides[i], far); m.material = feet ? skinMat(BOOTS[feet][1]) : MAT; if (feet) put(F.shaft(BOOTS[feet][0], far, BOOTS[feet][1]), skinMat(BOOTS[feet][1]), this.j[i ? 'shinR' : 'shinL']); });
     for (const id of this.eq) for (const j of Object.values(this.j)) { const { part, side } = j.userData, slot = ITEMS[id].slot, p = part === 'kne' ? slot === 'legs' ? 'shin' : 0 : part === 'shin' && slot === 'legs' ? 0 : part === 'fist' ? 0 : part; if (p && WEAR[slot][p]) put(wearGeo(id, p, side), isMetal(ITEMS[id].set) ? METAL : MAT, p === 'head' ? this.cap : j); }
     this.face.geometry = F.headSkin(sk, far); this.eyes.geometry = eyeGeo(h); this.hair.geometry = hairGeo(0, hair, sk, h); this.beard.geometry = hairGeo(1, beard, sk, h); this.hair.visible = !hat; this.beard.visible = hat !== 'steel' && hat !== 'chain'; this.face.visible = this.eyes.visible = hat !== 'steel';
+  }
+  back(ids) { // weapons tied across the back, crossing each other
+    const key = ids.join(); if (key === this.backKey) return; this.backKey = key; if (this.slung) { this.slung.removeFromParent(); this.slung = null; } if (!ids.length) return;
+    const g = this.slung = new THREE.Group(); ids.forEach((id, i) => { const it = ITEMS[id]; if (!it) return; const m = makeItem(id), box = new THREE.Box3().setFromObject(m), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), w = new THREE.Group();
+      m.traverse(o => { o.castShadow = !o.material?.isShaderMaterial; }); m.position.sub(c); const ax = s.x >= s.y && s.x >= s.z ? 'x' : s.y >= s.z ? 'y' : 'z', o = SLING[it.long ? 'gun' : it.kind === 'bow' ? 'bow' : 'spear'], from = new THREE.Vector3(ax === 'x' ? 1 : 0, ax === 'y' ? 1 : 0, ax === 'z' ? 1 : 0).multiplyScalar(o.flip ? -1 : 1), side = i ? -1 : 1, to = new THREE.Vector3(o.lean * side, 1, 0).normalize();
+      w.quaternion.setFromUnitVectors(from, to); w.rotateOnAxis(from, o.roll); w.add(m); const h = new THREE.Group(); h.position.set(o.x * side, o.y, o.z + i * .035); h.add(w); g.add(h); });
+    this.j.torso.add(g);
   }
   hold(id) {
     if (id === this.heldId) return; this.heldId = id; this.hand.clear(); if (this.tool) this.tool.removeFromParent(); this.tool = null; if (this.load) this.j.torso.remove(this.load); this.load = null; this.skin(); if (!id) return; const m = makeItem(id), it = ITEMS[id]; m.traverse(o => { o.castShadow = !o.material?.isShaderMaterial; });

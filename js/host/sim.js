@@ -107,11 +107,11 @@ export class Sim {
     if (num(rec.hp) > 0 && Array.isArray(rec.inv)) {
       this.restore(p, rec); if (this.w.h(p.x, p.z) < -8) this.placeRandom(p);
     } else this.fresh(p);
-    c.p = p; this.actors.set(p.id, p);
+    c.p = p; this.actors.set(p.id, p); p.dare = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); // a fresh word for each visit: an old signature is worth nothing
     this.conns.delete(c.cid); this.conns.set(c.cid, c);
     this.balanceBots();
     this.tell(p, {
-      t: 'welcome', id: p.id, pid: p.pid, seed: this.w.seed, now: this.now, wall: this.wall(),
+      t: 'welcome', id: p.id, pid: p.pid, seed: this.w.seed, now: this.now, wall: this.wall(), dare: p.dare,
       x: p.x, y: p.y, z: p.z, yaw: p.yaw, kills: p.kills, deaths: p.deaths, learnt: p.learnt,
       dead: this.w.nodes.filter(n => !n.alive).map(n => n.i), worn: this.w.nodes.filter(n => n.alive && n.left !== undefined).map(n => [n.i, n.left]),
       structs: [...this.w.structs.values()].map(s => this.pubStruct(s)),
@@ -155,9 +155,15 @@ export class Sim {
   }
   held(p) { return p.inv[p.sel]; }
   def(p) { const s = this.held(p); return s ? ITEMS[s.id] : D.FIST; }
-  meta(a) { return { id: a.id, n: a.name, e: SLOTS.map(s => a.eq[s]?.id ?? 0), l: a.look, tr: a.tribe, trn: this.tribes.get(a.tribe)?.name ?? '' }; }
+  meta(a) { const b = this.backOf(a); a.backKey = b.join(); return { id: a.id, n: a.name, e: SLOTS.map(s => a.eq[s]?.id ?? 0), l: a.look, tr: a.tribe, trn: this.tribes.get(a.tribe)?.name ?? '', b }; }
+  backOf(a) { // the big weapons carried but not held, tied on the back: a gun, a spear and a bow at most, one of each
+    const out = [], seen = new Set(), inv = Array.isArray(a.inv) ? a.inv : [];
+    for (let i = 0; i < inv.length && out.length < 2; i++) { if (i === a.sel) continue; const id = inv[i]?.id, it = ITEMS[id], k = !it ? 0 : it.long ? 'gun' : it.thrust ? 'spear' : it.kind === 'bow' ? 'bow' : 0; if (k && !seen.has(k)) { seen.add(k); out.push(id); } }
+    return out;
+  }
+  backCheck(a) { if (this.backOf(a).join() !== a.backKey) this.metaChanged(a); }
   metaChanged(a) { this.all({ t: 'meta', m: this.meta(a) }); }
-  sendInv(p) { this.tell(p, { t: 'inv', inv: p.inv, eq: p.eq }); }
+  sendInv(p) { this.tell(p, { t: 'inv', inv: p.inv, eq: p.eq }); this.backCheck(p); }
   friends(a, b) { return a.id === b.id || (a.tribe && a.tribe === b.tribe); }
   friendOf(p) { return pid => { if (pid === p.pid) return true; const r = this.known.get(pid); return !!(p.tribe && r && this.tribeOf(pid) === p.tribe); }; }
   tribeOf(pid) { for (const t of this.tribes.values()) if (t.who.includes(pid)) return t.id; return 0; }
@@ -184,16 +190,17 @@ export class Sim {
     const x = v.getFloat32(1), y = v.getFloat32(5), z = v.getFloat32(9), yaw = v.getFloat32(13), pitch = v.getFloat32(17), fl = v.getUint8(21), sel = v.getUint8(22);
     if (![x, y, z, yaw, pitch].every(Number.isFinite)) return;
     p.yaw = yaw; p.pitch = Math.max(-1.56, Math.min(1.56, pitch)); p.flags = fl & 15;
-    if (sel < D.HOTBAR && sel !== p.sel) { p.sel = sel; p.reload = 0; p.eat = 0; }
+    if (sel < D.HOTBAR && sel !== p.sel) { p.sel = sel; p.reload = 0; p.eat = 0; this.backCheck(p); }
     const dt = Math.min(1.5, this.now - p.moveAt), d = Math.hypot(x - p.x, z - p.z); if (p.horse && v.byteLength >= 27) { const q = v.getFloat32(23); if (Number.isFinite(q)) p.heading = q % 6.28319; }
     p.row = p.boat && fl & 64 ? 1 : 0; if (p.boat) { p.top = undefined; p.sit = 0; p.moveAt = this.now; p.budget = 4; return; } // the boat carries you
     p.sit = !p.horse && fl & 16 && d < .4 ? fl & 32 ? 2 : 1 : 0;
+    if (p.dev && (p.noclip || p.fast > 1) && !p.horse) { p.moveAt = this.now; p.budget = 4; p.waitTp = false; p.top = undefined; p.x = x; p.y = y; p.z = z; return; } // the maker's cheats: anywhere, at any speed, no falls
     p.budget = Math.min(p.horse ? 14 : 9, (p.budget ?? 4) + dt * (p.horse ? D.HORSE.gallop : (p.tired ? D.WALK * 1.1 : D.SPRINT) * D.slowOf(p.eq)) * 1.12); p.moveAt = this.now;
     if (p.waitTp && d > 3) return; // an older position, from before the teleport arrived
     p.waitTp = false;
     if (d > p.budget || y > p.y + 6 || y < this.w.h(x, z) - 1.5) { p.waitTp = true; p.top = undefined; return this.tell(p, { t: 'tp', x: p.x, y: p.y, z: p.z }); }
     p.budget -= d; p.x = x; p.y = y; p.z = z;
-    if (fl & 4) p.top = Math.max(p.top ?? y, y); else if (p.top !== undefined) { const drop = p.top - y; p.top = undefined; if (!(fl & 8)) this.land(p, drop - (p.horse ? 1.6 : 0)); } // how far they fell; a horse lands softer
+    if (fl & 4) p.top = Math.max(p.top ?? y, y); else if (p.top !== undefined) { const drop = p.top - y; p.top = undefined; if (!(fl & 8) && !(p.nofall > this.now)) this.land(p, drop - (p.horse ? 1.6 : 0)); } // how far they fell; a horse lands softer
   }
   land(p, drop) { const d = D.fallHurt(drop); if (d > 0 && !(this.w.h(p.x, p.z) < -1 && p.y < -.4)) this.hurt(p, d / (1 - D.armorPts(p.eq) / 100), null, 'a long fall'); }
 
@@ -401,7 +408,11 @@ export class Sim {
     this.wear(p);
     n.left = (n.left ?? d.hp) - amount;
     if (!p.bot) this.gain(p, d.gives, Math.min(amount, n.left + amount)); else if (p.stock) { const id = d.gives === 'iron_ore' ? 'iron_bar' : d.gives; p.stock[id] = Math.min(400, (p.stock[id] ?? 0) + amount); }
-    if (n.left <= 0) { this.depleteNode(n, p); if (d.drops && n.nuts && !p.bot) { const [id, lo, hi] = d.drops, a = Math.atan2(n.x - p.x, n.z - p.z) + .6, r = Math.min(3, d.h * .4); this.dropBag(n.x + Math.sin(a) * r, n.y, n.z + Math.cos(a) * r, [D.makeSlot(id, lo + Math.floor(this.rand() * (hi - lo + 1)))], 180, '', true); } } // a palm throws its coconuts down
+    if (d.drops && n.nuts && !p.bot && n.left > 0 && (n.shook ?? 0) < D.NUT_SHAKE.most && this.rand() < D.NUT_SHAKE.chance) { // a blow shakes a coconut loose now and then
+      n.shook = (n.shook ?? 0) + 1; const a = this.rand() * 6.28319, r = 1 + this.rand() * 1.2; this.dropBag(n.x + Math.sin(a) * r, n.y, n.z + Math.cos(a) * r, [D.makeSlot(d.drops[0], 1)], 180, '', true);
+    }
+    if (n.left <= 0 && d.felled && !p.bot) { const [lo, hi] = d.felled; this.gain(p, 'leaf', lo + Math.floor(this.rand() * (hi - lo + 1))); } // the crown comes down within reach
+    if (n.left <= 0) { this.depleteNode(n, p); if (d.drops && n.nuts && !p.bot) { const [id, lo, hi] = d.drops, a = Math.atan2(n.x - p.x, n.z - p.z) + .6, r = Math.min(3, d.h * .4), k = Math.max(0, lo + Math.floor(this.rand() * (hi - lo + 1)) - (n.shook ?? 0)); if (k) this.dropBag(n.x + Math.sin(a) * r, n.y, n.z + Math.cos(a) * r, [D.makeSlot(id, k)], 180, '', true); } n.shook = 0; } // a palm throws down the coconuts it still has
   }
   depleteNode(n, p) {
     n.alive = false; n.left = undefined;
@@ -549,7 +560,7 @@ export class Sim {
     for (const a of this.animals.values()) { updateAnimal(this, a, dt); a.hist.push([this.now, a.x, a.y, a.z]); if (a.hist.length > 16) a.hist.shift(); }
     this.moveBoats(dt); this.moveArrows(dt);
     for (const b of this.bombs.values()) if (this.now >= b.at) this.blast(b);
-    if (this.tickNo % 4 === 0) for (const b of this.bags.values()) if (b.loose && !b.still && this.now > b.till - 179.4) for (const p of this.players) if (p.hp > 0 && this.bags.has(b.id) && Math.hypot(p.x - b.x, p.z - b.z) < 1.8 && Math.abs(p.y - b.y) < 2) this.collect(p, b);
+    // loose things on the ground wait to be picked up with E; walking over them takes nothing
     this.snapshot(this.tickNo % D.SNAP_EVERY !== 0);
     if (this.tickNo % 10 === 0) this.slow(10 * dt);
   }
@@ -655,6 +666,8 @@ export class Sim {
     const N = D.NEEDS, run = !p.boat && !p.horse && p.flags & 2 ? 1.5 : 1, was = Math.ceil(p.hp); p.food = Math.max(0, p.food - dt * 100 / N.food * run); p.water = Math.max(0, p.water - dt * 100 / N.water * run);
     if (!p.food || !p.water) { if (p.hp > N.floor) p.hp = Math.max(N.floor, p.hp - N.hurt * dt * ((p.food ? 0 : 1) + (p.water ? 0 : 1))); }
     else if (p.hp > 0 && p.hp < HP_MAX && this.now - p.hurtAt > N.rest) p.hp = Math.min(HP_MAX, p.hp + (p.food > N.good && p.water > N.good ? N.heal : N.slow) * dt);
+    if (!p.bot) { const O = D.OXYGEN, sub = !p.noclip && D.underwater(this.w, p); p.air = Math.max(0, Math.min(100, (p.air ?? 100) + dt * 100 * (sub ? -1 / O.secs : 1 / O.back))); // breath held under water
+      if (sub && !p.air && p.hp > 0) { p.choke = (p.choke ?? 0) + dt; if (p.choke >= 1) { p.choke -= 1; this.hurt(p, O.hurt / (1 - D.armorPts(p.eq) / 100), null, 'drowning'); } } else p.choke = 0; }
     if (Math.ceil(p.hp) !== was) this.tell(p, { t: 'hp', hp: p.hp });
     const k = (Math.ceil(p.food) * 101 + Math.ceil(p.water)) * 101 + Math.ceil(p.energy); if (k !== p.needKey) { p.needKey = k; this.tellNeeds(p); }
   }
@@ -758,6 +771,21 @@ const area = (sim, p, a) => a === 'inv' ? p.inv : a === 'cont' ? sim.container(p
 const hand = (p, i) => { if (Number.isInteger(i) && i >= 0 && i < D.HOTBAR && i !== p.sel) { p.sel = i; p.reload = 0; p.eat = 0; } };
 const OPS = {
   ping(p, m) { this.tell(p, { t: 'pong', c: m.c }); },
+  async dev(p, m) { // proof that this is the game's maker: the host's word, signed with the private dev key
+    if (p.dev || !p.dare || typeof m.sig !== 'string' || m.sig.length > 200) return;
+    try {
+      const key = await crypto.subtle.importKey('jwk', D.DEV_PUB, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']), sig = Uint8Array.from(atob(m.sig), c => c.charCodeAt(0));
+      if (!await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, sig, new TextEncoder().encode(D.DEV_WORD(p.dare)))) return;
+    } catch { return; }
+    p.dev = true; p.noclip = false; p.fast = 1; this.tell(p, { t: 'dev' });
+  },
+  kill(p) { if (p.hp > 0 && !p.sleep) { p.hp = 0; this.tell(p, { t: 'hp', hp: 0 }); this.die(p, null, 'their own hand'); } },
+  cheat(p, m) {
+    if (!p.dev) return;
+    if (m.k === 'noclip') { p.noclip = !!m.on; p.top = undefined; if (!p.noclip) p.nofall = this.now + 30; } // a fall right after flying does not hurt
+    else if (m.k === 'speed') p.fast = [1, 2, 4].includes(m.n) ? m.n : 1;
+    else if (m.k === 'fill') { p.hp = HP_MAX; p.food = p.water = p.energy = p.air = 100; p.tired = false; this.tell(p, { t: 'hp', hp: p.hp, heal: 1 }); this.tellNeeds(p); }
+  },
   respawn(p, m) {
     if (p.hp > 0 || this.now - p.deadAt < 2.5) return;
     const b = this.w.structs.get(m.bed); this.fresh(p, b?.k === 'bed' && b.o === p.pid ? b : null); p.waitTp = true; p.budget = 4;

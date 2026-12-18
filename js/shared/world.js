@@ -1,6 +1,6 @@
 // The island: terrain, resource nodes, structures, collisions and building rules.
 // Host and every client build the same island from the same seed.
-import { WORLD, GRID, CELL, STOREY, NODES, STRUCTS, BODY_R, BODY_H, GRAVITY, REACH_BUILD, EYE, TOOLBOX, TIER_ITEM, STEEP, FENCE, isFence } from './defs.js';
+import { WORLD, GRID, CELL, STOREY, NODES, STRUCTS, BODY_R, BODY_H, GRAVITY, REACH_BUILD, EYE, TOOLBOX, TIER_ITEM, CLIMB, FENCE, isFence } from './defs.js';
 import { island, rng } from './island.js';
 import { CAVES, rock } from './cave.js';
 export { rng };
@@ -12,7 +12,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v, FACE = { x: 0, y: 0, z: 0,
 
 export class World {
   constructor(seed = SEED) {
-    this.seed = seed; const b = island(seed); this.H = b.H; this.fbm = b.fbm; this.sites = b.sites; this.litter = b.litter; this.solids = b.solids; this.caves = b.caves; this.grown = b.grown; this.fresh = b.fresh; this.inland = b.inland; this.coast = b.coast; this.lush = b.lush; this.dry = b.dry; this.DRY = b.DRY; this.road = b.road; this.roads = b.roads; this.ROADD = b.ROADD; // shared, never changed
+    this.seed = seed; const b = island(seed); this.H = b.H; this.fbm = b.fbm; this.sites = b.sites; this.litter = b.litter; this.weeds = b.weeds; this.solids = b.solids; this.caves = b.caves; this.grown = b.grown; this.fresh = b.fresh; this.inland = b.inland; this.coast = b.coast; this.lush = b.lush; this.dry = b.dry; this.DRY = b.DRY; this.road = b.road; this.roads = b.roads; this.ROADD = b.ROADD; // shared, never changed
     this.structs = new Map(); this.keys = new Map(); this.sh = new Map(); this.nh = new Map(); this.boxes = new Set(); // toolboxes
     this.boats = new Map(); // id -> { id, o: owner, x, z, yaw, v: speed, w: turning, hp, seats }
     this.nodes = b.nodes.map(n => ({ ...n, alive: true }));
@@ -37,7 +37,7 @@ export class World {
   slope(x, z) { return Math.hypot(this.h(x + 1, z) - this.h(x - 1, z), this.h(x, z + 1) - this.h(x, z - 1)) / 2; }
 
   steep(x, z) { // ground too steep to stand on: the way up [x, z] and how steep, or null
-    const e = .35, gx = (this.h(x + e, z) - this.h(x - e, z)) / e / 2, gz = (this.h(x, z + e) - this.h(x, z - e)) / e / 2, m = Math.hypot(gx, gz); return m > STEEP && this.slope(x, z) > STEEP * .85 ? [gx / m, gz / m, m] : null;
+    const e = .35, gx = (this.h(x + e, z) - this.h(x - e, z)) / e / 2, gz = (this.h(x, z + e) - this.h(x, z - e)) / e / 2, m = Math.hypot(gx, gz); return m > CLIMB && this.slope(x, z) > CLIMB * .85 ? [gx / m, gz / m, m] : null;
   }
 
   // ------------------------------------------------------------ nodes

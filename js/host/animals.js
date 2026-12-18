@@ -33,7 +33,8 @@ export function spawnAnimals(sim, only) {
     let herd = null;
     for (let i = 0; i < (only ? 1 : d.n); i++) {
       const ok = (x, y, z) => fits[k](sim.w)(x, y, z) && !sim.w.near(x, z, 2).length && !sim.w.blocked(x, z, 1.5); let p = null;
-      if (d.ride && herd && i % 4) for (let j = 0; j < 30 && !p; j++) { const x = herd[0] + (sim.rand() - .5) * 18, z = herd[2] + (sim.rand() - .5) * 18, y = sim.w.h(x, z); if (ok(x, y, z)) p = [x, y, z]; } // close to the others
+      const band = d.school ?? (d.ride ? 4 : 0), wide = d.swim ? 7 : 18;
+      if (band && herd && i % band) for (let j = 0; j < 30 && !p; j++) { const x = herd[0] + (sim.rand() - .5) * wide, z = herd[2] + (sim.rand() - .5) * wide, y = sim.w.h(x, z); if (ok(x, y, z)) p = [x, y, z]; } // close to the others: herds, and fish in schools
       p ??= spot(sim, ok, d.swim); if (!p) continue; herd = p;
       newAnimal(sim, k, p[0], d.swim ? Math.max(p[1] + .4, -1.1 - sim.rand()) : p[1], p[2]);
     }

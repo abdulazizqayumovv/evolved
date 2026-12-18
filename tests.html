@@ -241,14 +241,14 @@ await test('bots leave everybody alone until they are hurt, then fight back', ()
   const b = bots[0]; put(s, b, a.p.x + 3, a.p.z); b.brave = 1; b.inv[0] = b.weapon = D.makeSlot('spear'); s.hurt(b, 10, a.p, 'Rock'); eq(b.enemy?.id, a.p.id);
   for (let i = 0; i < 12; i++) { run(s, 1); b.enemyAt = s.now; } ok(a.p.hp < 100, 'the bot did not fight back'); eq(bots.slice(1).filter(q => q.enemy === a.p).length, 0, 'other bots joined in');
 });
-await test('barrels break and spill one or two things, walked over they go into the pockets', () => {
+await test('barrels break and spill one or two things, which wait on the ground until E picks them up', () => {
   const seen = new Set(); let blows = 0;
   for (let k = 0; k < 40; k++) {
     const s = k ? test.s : test.s = new Sim(null, quiet), a = k ? test.a : test.a = join(s, 'Ann'), n = s.w.nodes.filter(n => n.t === 'barrel' && n.alive && !n.up)[0]; a.p.inv.fill(null); a.p.inv[0] = D.makeSlot('rock'); a.p.sel = 0; a.p.hp = 100;
     const [dx, dz] = [[1.3, 0], [-1.3, 0], [0, 1.3], [0, -1.3]].find(([x, z]) => !s.w.nodesNear(n.x + x * 1.6, n.z + z * 1.6, 1).length) ?? [1.3, 0];
     const back = () => { put(s, a.p, n.x + dx * 1.6, n.z + dz * 1.6); }; back(); blows = 0;
     while (n.alive && blows < 12) { const v = aimAt(a.p, n, .6); a.send({ t: 'atk', y: v.y, p: v.p }); run(s, .8); blows++; } ok(!n.alive, 'barrel ' + k + ' stands');
-    const b = [...s.bags.values()].at(-1) ?? null; put(s, a.p, n.x, n.z); run(s, 1.2); eq(s.bags.size, 0, 'left on the ground');
+    const b = [...s.bags.values()].at(-1) ?? null; put(s, a.p, n.x, n.z); run(s, 1.2); ok(b && s.bags.has(b.id), 'walking over it took it'); a.send({ t: 'use', k: 'b', id: b.id }); run(s, .3); eq(s.bags.size, 0, 'left on the ground after E');
     const got = a.p.inv.filter(q => q && q.id !== 'rock'); ok(got.length >= 1 && got.length <= 2, 'got ' + got.length); got.forEach(q => seen.add(q.id));
   }
   for (const [id] of D.BARREL) ok(D.ITEMS[id], id); const s = test.s; run(s, D.NODES.barrel.time + 60); return blows + ' blows with a rock, ' + seen.size + ' different things from 40 barrels, back again: ' + s.w.nodes.filter(n => n.t === 'barrel' && n.alive).length;

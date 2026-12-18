@@ -76,7 +76,7 @@ function snapshot(buf) {
     const f = v.getUint8(o + 11); e.hist.push({ t, x: v.getInt16(o + 3) / D.POS, y: v.getInt16(o + 5) / D.POS, z: v.getInt16(o + 7) / D.POS, yaw: v.getUint8(o + 9) / 256 * 6.28319, p: v.getInt8(o + 10) / 80, f }); if (e.hist.length > 12) e.hist.shift(); e.held = v.getUint8(o + 12); e.hp = v.getUint8(o + 13) / 255;
   }
 }
-function dress(e) { const m = metas.get(e.id); if (!m || e.kind !== 1) return; e.o.setLook(m.l); e.o.wear(m.e); view.tag(e, m.n + (e.sleep ? ' · away' : ''), !!(m.tr && m.tr === G.tribe?.id)); }
+function dress(e) { const m = metas.get(e.id); if (!m || e.kind !== 1) return; e.o.setLook(m.l); e.o.wear(m.e); e.o.back(m.b ?? []); view.tag(e, m.n + (e.sleep ? ' · away' : ''), !!(m.tr && m.tr === G.tribe?.id)); }
 const redress = () => { for (const e of view.ents.values()) dress(e); };
 const markKey = () => 'fs-marks' + D.ISLAND + '-' + (G.info?.solo ? 'solo' : G.info?.room) + (Q.get('p') ?? '');
 G.marks = []; G.saveMarks = () => store.set(markKey(), G.marks);
@@ -90,6 +90,7 @@ const ON = {
     for (const id of [...world.structs.keys()]) { world.remove(id); view.unstruct(id); } for (const id of [...view.ents.keys()]) view.unentity(id); for (const id of [...view.bags.keys()]) view.unbag(id); for (const id of [...view.bombs.keys()]) view.unbomb(id); for (const id of [...world.boats.keys()]) ON.boatx({ id }); metas.clear();
     const dead = new Set(m.dead); for (const n of world.nodes) if (n.alive === dead.has(n.i)) { n.alive = !dead.has(n.i); view.node(n); } for (const n of world.nodes) n.left = undefined; for (const [i, l] of m.worn ?? []) world.nodes[i].left = l;
     for (const s of m.structs) { world.add({ ...s, open: !!s.open }); view.struct(world.structs.get(s.s)); } m.bags.forEach(b => view.bag(b)); (m.boats ?? []).forEach(b => ON.boat({ b })); me.boat = me.sit = me.horse = 0; rides.clear(); for (const [h, p] of m.rides ?? []) rides.set(p, h); m.metas.forEach(q => metas.set(q.id, q));
+    G.dare = m.dare; G.dev = G.noclip = false; G.fast = 1; devProve(false);
     Object.assign(me, { id: m.id, pid: m.pid, x: m.x, y: m.y, z: m.z, yaw: m.yaw, vx: 0, vy: 0, vz: 0, kills: m.kills, deaths: m.deaths, learnt: m.learnt ?? [] }); off = null; wallAt = m.wall; wallLocal = performance.now(); G.cont = null; if (!net.solo) store.set('fs-world-' + net.room, m.save);
     actors.forEach(p => view.s.remove(p.g)); view.cam.fov = 75; view.cam.updateProjectionMatrix(); document.body.classList.remove('menu'); $('hud').hidden = false; $('moving').hidden = $('dead').hidden = true; $('play').disabled = $('solo').disabled = false; status(''); G.on = true; G.moving = false; ui.hp(me.hp); if (!G.hinted) { G.hinted = true; ui.toast('Press Enter to chat'); } if (!ui.panel) lock();
   },
@@ -98,6 +99,7 @@ const ON = {
     me.inv = m.inv; me.eq = m.eq; const it = held(); if (it?.kind === 'gun' && me.inv[me.sel].a > was) act.reload = 0; ui.inv(); }, // loaded: the reload is over
   learnt(m) { me.learnt = m.l; record(); if (ui.panel === 'inv') ui.inv(); },
   hp(m) { const was = me.hp; me.hp = m.hp; ui.hp(m.hp); if (m.d) { if (m.by) me.sit = 0; shake = Math.min(1, m.d / 30); play('hurt'); ui.hurt(m.by ? -Math.atan2(-(m.by[0] - me.x), -(m.by[1] - me.z)) + me.yaw : null); } if (m.heal) play('pick'); if (was <= 0 && m.hp > 0) $('dead').hidden = true; },
+  dev() { const was = G.dev; G.dev = true; clearTimeout(devProve.t); if (!was) ui.toast('Dev cheats on: F2 noclip, F3 speed, F4 full bars'); },
   need(m) { for (const [k, v] of [['food', m.f], ['water', m.w]]) { if (me[k] > 20 && v <= 20 && G.on) ui.toast(k === 'food' ? 'You are getting hungry' : 'You are thirsty. Drink from a river or a lake'); me[k] = v; } if (Number.isFinite(m.e) && (Math.abs(m.e - me.energy) > 8 || !m.e)) { me.energy = m.e; me.tired = m.e < D.ENERGY.ready; } ui.need(me.food, me.water); },
   boat({ b: q }) { // new, moved by the host, or somebody got in or out
     let b = world.boats.get(q.id); if (!b) { b = { id: q.id, hist: [], v: 0, w: 0, ox: 0, oz: 0, oy: 0 }; world.boats.set(q.id, b); } const was = b.d === me.id && me.id; Object.assign(b, { o: q.o, seats: q.s, d: q.d, hp: q.hp });
@@ -162,7 +164,8 @@ addEventListener('keydown', e => {
   if (!G.on || e.target.tagName === 'INPUT') { if (e.key === 'Escape' && ui.chatOn) ui.chat(false); return; } const k = e.code; if (['Tab', 'Space'].includes(k) || (k === 'Enter' && e.target.tagName !== 'BUTTON')) e.preventDefault(); if (e.repeat) return;
   if (me.hp <= 0) return; if (G.invited && (k === 'KeyY' || k === 'KeyN')) { if (k === 'KeyY') net.send({ t: 'tribe', op: 'accept' }); G.invited = false; $('invite').hidden = true; return; }
   if (ui.panel === 'code') return k === 'Escape' ? closePanel() : undefined; if (k === 'Tab' || k === 'KeyI') return toggle('inv'); if (k === 'KeyM') return toggle('map'); if (k === 'KeyT') return toggle('tribe'); if (ui.panel) { if (k === 'Escape' || k === 'KeyE') closePanel(); if (k === 'KeyQ' && ui.panel === 'inv') ui.throwOut(); return; } if (!playing()) return; if (k === 'Escape' && G.soft) { for (const q in keys) keys[q] = false; $('pause').querySelector('h2').textContent = 'Paused'; $('resume').textContent = 'Back to the island'; return ui.open('pause'); }
-  if (e.ctrlKey && !['KeyC', 'KeyV', 'KeyR'].includes(k)) e.preventDefault(); if (k === 'ControlLeft' || k === 'ControlRight') { keys[k] = true; return sit(); } if (me.sit && MOVES.includes(k)) rise();
+  if (G.dev && (k === 'F2' || k === 'F3' || k === 'F4')) { e.preventDefault(); return cheat(k); }
+  if (e.ctrlKey && !['KeyC', 'KeyV', 'KeyR'].includes(k)) e.preventDefault(); if (k === 'ControlLeft' || k === 'ControlRight') { keys[k] = true; return G.noclip ? undefined : sit(); } if (me.sit && MOVES.includes(k)) rise();
   keys[k] = true; if (k === 'Enter') { for (const q in keys) keys[q] = false; ui.chat(true); document.exitPointerLock?.(); } if (k === 'KeyQ' && me.inv[me.sel]) { net.send({ t: 'drop', a: 'inv', i: me.sel }); act.draw = act.reload = act.eat = 0; act.drawing = false; play('pick', 12); } if (/^Digit[1-6]$/.test(k)) select(+k[5] - 1); if (k === 'KeyE') use(); const it = held(); if (k === 'KeyR' && !it?.build) reload();
   if (it?.plan && k === 'KeyC') { const l = D.PLAN; G.piece = l[(l.indexOf(G.piece) + 1) % l.length]; ui.build(); play('click'); }
   if (it?.build) { if (k === 'KeyX' && target?.boat) net.send({ t: 'demolish', boat: target.boat.id }); if (k === 'KeyX' && target?.s) net.send({ t: 'demolish', s: target.s.s }); }
@@ -172,6 +175,35 @@ addEventListener('wheel', e => { if (playing()) select((me.sel + (e.deltaY > 0 ?
 let edge = 0; addEventListener('mousemove', e => { if (!(locked || G.soft) || !playing()) return; if (G.wheel) { const w = G.wheel; w.x += e.movementX; w.y += e.movementY; const l = Math.hypot(w.x, w.y); if (l > 110) { w.x *= 110 / l; w.y *= 110 / l; } w.k = ui.wheelAim(w.x, w.y); return; } /* the building wheel: the mouse picks, the eyes stay */ if (G.soft) { const q = e.clientX / innerWidth; edge = q < .06 ? -1 : q > .94 ? 1 : 0; } const s = .0022 * set.sens / 100 * (1 - zoom * .6); me.yaw -= e.movementX * s; me.pitch = Math.max(-1.54, Math.min(1.54, me.pitch - e.movementY * s)); sway[0] = Math.max(-.05, Math.min(.05, sway[0] + e.movementX * .0002)); sway[1] = Math.max(-.05, Math.min(.05, sway[1] + e.movementY * .0002)); });
 $('c').addEventListener('mousedown', e => { if (!playing()) { if (G.on && !ui.panel && me.hp > 0) lock(); return; } if (e.button === 0 && !G.wheel) { act.down = true; click(); } if (e.button === 2) { if (held()?.plan) { G.wheel = { x: 0, y: 0, k: null }; ui.wheel(true); play('click'); } else act.alt = true; } });
 addEventListener('mouseup', e => { if (e.button === 0) { act.down = false; if (act.drawing) loose(); } if (e.button === 2) { act.alt = false; if (G.wheel) shut(true); } });
+// The maker's cheats. The private key stays in this browser; only a signature of the host's word goes out
+const DEV = 'fs-dev';
+async function devProve(asked, d = null) {
+  if (!d) try { d = localStorage.getItem(DEV); } catch { } if (!d || !G.dare || !G.on) return;
+  try {
+    const key = await crypto.subtle.importKey('jwk', { ...D.DEV_PUB, d }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']), s = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(D.DEV_WORD(G.dare))));
+    net.send({ t: 'dev', sig: btoa(String.fromCharCode(...s)) });
+  } catch { if (asked) ui.toast('That dev key does not work'); return; }
+  if (asked) { clearTimeout(devProve.t); devProve.t = setTimeout(() => { if (!G.dev) ui.toast('That dev key does not work'); }, 5000); }
+}
+G.devKey = t => {
+  if (t === 'off') { try { localStorage.removeItem(DEV); } catch { } if (G.noclip) cheat('F2'); if (G.fast > 1) { G.fast = 1; net.send({ t: 'cheat', k: 'speed', n: 1 }); } G.dev = false; return ui.toast('The dev key is removed from this browser'); }
+  if (!/^[\w-]{40,48}$/.test(t)) return ui.toast('That dev key does not work');
+  try { localStorage.setItem(DEV, t); } catch { } if (G.dev) return ui.toast('Dev cheats are already on'); devProve(true, t);
+};
+function cheat(k) {
+  if (k === 'F2') { G.noclip = !G.noclip; me.vx = me.vy = me.vz = 0; if (me.sit) rise(); net.send({ t: 'cheat', k: 'noclip', on: G.noclip }); ui.toast(G.noclip ? 'Noclip on: fly where you look, Space up, Ctrl down' : 'Noclip off'); }
+  if (k === 'F3') { G.fast = G.fast === 1 ? 2 : G.fast === 2 ? 4 : 1; net.send({ t: 'cheat', k: 'speed', n: G.fast }); ui.toast(`Speed ${G.fast}x`); }
+  if (k === 'F4') { me.energy = me.air = 100; me.tired = false; net.send({ t: 'cheat', k: 'fill' }); ui.toast('Health, hunger, thirst and energy are full'); }
+  play('click');
+}
+function fly(dt) { // noclip: no ground, no walls, no falling
+  const on = playing(), f = on ? (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) : 0, r = on ? (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) : 0, u = on ? (keys.Space ? 1 : 0) - (keys.ControlLeft || keys.ControlRight ? 1 : 0) : 0;
+  const sp = (keys.ShiftLeft || keys.ShiftRight ? 18 : 8) * G.fast, s = Math.sin(me.yaw), c = Math.cos(me.yaw), cp = Math.cos(me.pitch);
+  let vx = -s * cp * f + c * r, vy = Math.sin(me.pitch) * f + u, vz = -c * cp * f - s * r; const l = Math.hypot(vx, vy, vz); if (l > 1) { vx /= l; vy /= l; vz /= l; }
+  const k = Math.min(1, dt * 8), E = D.WORLD / 2 - 3; me.vx += (vx * sp - me.vx) * k; me.vy += (vy * sp - me.vy) * k; me.vz += (vz * sp - me.vz) * k;
+  me.x = Math.max(-E, Math.min(E, me.x + me.vx * dt)); me.y = Math.max(-60, Math.min(600, me.y + me.vy * dt)); me.z = Math.max(-E, Math.min(E, me.z + me.vz * dt));
+  me.ground = me.swim = me.climb = me.slide = false; me.sky = 0; me.back = f < 0; me.speed = Math.hypot(me.vx, me.vz);
+}
 G.eatSlot = i => { const now = performance.now() / 1000; if (act.eat > 0 || me.hp <= 0) return; act.eat = 1.1; act.next = now + 1.2; net.send({ t: 'eat', s: i, bag: 1 }); play('eat'); }; // a double click on food in the inventory
 function shut(pick) { const k = G.wheel?.k; G.wheel = null; ui.wheel(false); if (pick && k && k !== 'cancel') { G.piece = k; play('click'); ui.build(); } } // let the right button go: what the mouse points at is built next $('c').addEventListener('contextmenu', e => e.preventDefault());
 $('panels').addEventListener('pointerdown', e => { if (e.target.id === 'panels' && !ui.drag) closePanel(); });
@@ -286,13 +318,13 @@ function fleet(dt) { // boats between the places the host sent, then everybody w
   }
 }
 function walk(dt) {
-  if (me.boat) return row(dt); if (me.horse) return ride(dt); if (me.sit || performance.now() / 1000 < (me.up ?? 0)) me.vx = me.vz = 0;
+  if (me.boat) return row(dt); if (me.horse) return ride(dt); if (G.noclip) return fly(dt); if (me.sit || performance.now() / 1000 < (me.up ?? 0)) me.vx = me.vz = 0;
   const on = playing() && !me.sit && performance.now() / 1000 >= (me.up ?? 0), f = on ? (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) : 0, r = on ? (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) : 0, l = Math.hypot(f, r) || 1, shift = keys.ShiftLeft || keys.ShiftRight, bed = world.h(me.x, me.z); me.swim = bed < -1.05 && me.y < -.95; const run = shift && !(me.swim ? !me.energy : me.tired), spent = me.swim && !me.energy;
-  let sp = (me.swim ? D.SWIM * (run ? 1.25 : 1) : run && f > 0 ? D.SPRINT : D.WALK) * D.slowOf(me.eq); if (act.drawing || act.eat > 0 || zoom > .3) sp *= .55; else if (act.reload > 0) sp *= .75; if (f < 0) sp *= .8;
+  let sp = (me.swim ? D.SWIM * (run ? 1.25 : 1) : run && f > 0 ? D.SPRINT : D.WALK) * D.slowOf(me.eq) * (G.fast ?? 1); if (act.drawing || act.eat > 0 || zoom > .3) sp *= .55; else if (act.reload > 0) sp *= .75; if (f < 0) sp *= .8;
   const s = Math.sin(me.yaw), c = Math.cos(me.yaw), way = spent ? drift(performance.now() / 1000) : null; let tx = way ? way[0] * .95 : (-s * f + c * r) / l * sp, tz = way ? way[1] * .95 : (-c * f - s * r) / l * sp;
   const hill = me.slide && world.steep(me.x, me.z); if (hill) { const u = Math.max(0, tx * hill[0] + tz * hill[1]); tx = (tx - hill[0] * u) * .6; tz = (tz - hill[1] * u) * .6; if (performance.now() > (walk.slip ?? 0)) { walk.slip = performance.now() + 260; play('gravel', 10); } } // too steep: you slide, and can only steer a little
   const k = Math.min(1, dt * (me.ground ? 13 : me.swim ? 4 : 2.2)); me.vx += (tx - me.vx) * k; me.vz += (tz - me.vz) * k;
-  if (me.swim) { const up = on && keys.Space && !spent ? 1 : 0, dive = !spent && f > 0 && me.pitch < -.35 ? me.pitch * 2.4 : 0, want = dive || up * 2.6 || (me.y < -2.2 && f > 0 && me.pitch < .2 ? 0 : (-1.36 - me.y) * 2.2); me.vy += (Math.max(-3, Math.min(3, want)) - me.vy) * Math.min(1, dt * 5); if (me.y > -1.3 && me.vy > 0) me.vy = 0; } else if (on && keys.Space && me.ground && performance.now() / 1000 >= (me.ready ?? 0)) { me.vy = D.JUMP; me.ground = false; me.sky = .25; }
+  if (me.swim) { const up = on && keys.Space && !spent ? 1 : 0, dive = !spent && f > 0 && me.pitch < -.35 ? me.pitch * 2.4 : 0, want = dive || up * 2.6 || (me.y < -2.2 && f > 0 && me.pitch < .2 ? 0 : (-1.36 - me.y) * 3.2); me.vy += (Math.max(-3, Math.min(up || dive ? 3 : 4.6, want)) - me.vy) * Math.min(1, dt * 5); /* left alone, the water lifts you up briskly */ if (me.y > -1.3 && me.vy > 0) me.vy = 0; } else if (on && keys.Space && me.ground && performance.now() / 1000 >= (me.ready ?? 0)) { me.vy = D.JUMP; me.ground = false; me.sky = .25; }
   // a ladder: W climbs up and S climbs down, wherever you look; jump to let go
   const now = performance.now() / 1000, lad = !me.swim && now > (me.letGo ?? 0) && world.ladderAt(me.x, me.y, me.z);
   if (lad) { const n = Math.sin(lad.r), o = Math.cos(lad.r), top = me.y > lad.y + D.STOREY - .5, away = tx * n + tz * o; // away: how fast you walk out from the wall
@@ -303,6 +335,7 @@ function walk(dt) {
     if (up && now > (me.rung ?? 0)) { me.rung = now + .34; play('plank', 8); } } }
   me.back = f < 0; const fell = me.vy; world.move(me, dt, me.swim, undefined, undefined, me.climb); const v = Math.hypot(me.vx, me.vz);
   if (me.y < .5) for (const b of world.boats.values()) if (b.x !== undefined && Math.hypot(b.x - me.x, b.z - me.z) < 3.4) { const a = world.aside(b, me.x, me.z) - .3; if (a < 0) { const e = .05, gx = world.aside(b, me.x + e, me.z) - .3 - a, gz = world.aside(b, me.x, me.z + e) - .3 - a, q = Math.hypot(gx, gz) || 1; me.x -= gx / q * a; me.z -= gz / q * a; } } // not through a boat
+  { const sub = D.underwater(world, me); me.air = Math.max(0, Math.min(100, (me.air ?? 100) + dt * 100 * (sub ? -1 / D.OXYGEN.secs : 1 / D.OXYGEN.back))); ui.air(me.air); if (sub && me.air < 25 && !walk.warned) { walk.warned = true; ui.toast('Running out of air! Swim up'); } if (!sub) walk.warned = false; } // the same count as the host's, to draw it smoothly
   const had = me.energy; D.tire(me, dt * (me.swim && v > 3.1 ? D.ENERGY.fast : 1), me.sit ? 'sit' : me.swim ? v > .5 && !spent ? 'swim' : '' : v > 5 ? 'run' : ''); if (had && !me.energy) ui.toast(me.swim ? 'Too tired to swim. The waves carry you to the shore' : 'Out of breath. Press Ctrl to sit down and rest');
   // landing: one foot comes down, then the other. Only then, with the knees straight again, is there a next jump. Small steps down do not count
   if (me.swim || me.climb) me.sky = 0; else if (me.slide) me.sky = 0; else if (!me.ground) me.sky = (me.sky ?? 0) + dt; else { if (me.sky > .25) { me.ready = now + (v > 1.2 ? Math.min(.42, (.4 + .25 * v) / v) : .32) + Math.max(0, Math.min(.35, (-fell - 7.5) * .05)); if (v > 1) { bob = (Math.ceil(bob / 6.28319) + (view.self?.lead < 0 ? .5 : 0)) * 6.28319; stepAt = bob - .01; } dip = Math.min(.16, Math.max(0, -fell) * .013); } me.sky = 0; } me.speed = v; bob += dt * v * (me.swim ? 1.75 : me.ground || me.climb ? 6.28319 / (.8 + .5 * v) : .6); // one step for every PI, as long as a real one at this speed
@@ -330,7 +363,7 @@ function body(now, dt) {
   const dead = me.hp <= 0, it = held(), boat = !dead && world.boats.get(me.boat), nag = !dead && me.horse ? view.ents.get(me.horse) : null, eats = act.eat > 0, down = !dead && (me.sit || boat && (!it || it.row) || nag && !it) && !eats, show = dead || down || (!!view.self?.seated && !boat && !nag); if (!show) { if (view.self) { view.self.g.visible = false; view.self.s.sit = 0; } return; } // through your own eyes you see your legs when you sit
   const look = metas.get(me.id)?.l ?? face, p = view.me(look, dead && G.fell ? G.fell.eq : SLOTS.map(s => me.eq[s]?.id ?? 0), dead || (me.sit && !eats) ? 0 : it?.id ?? 0), turned = !!boat || !!nag, yaw = dead && G.fell ? G.fell.yaw : boat ? boat.yaw : nag ? me.hy : me.yaw; p.j.head.visible = dead;
   if (!p.g.visible) { p.g.visible = true; if (!dead || !G.fell || now - G.fell.t > 2) p.fall = dead ? 1 : 0; else { p.fall = 0; p.seen = true; } }
-  p.update(dt, { speed: dead || nag ? 0 : me.speed ?? 0, pitch: dead ? 0 : me.pitch, dead, swim: me.swim, reload: act.reload > 0, eat: act.eat > 0, air: !dead && !nag && !me.ground && !me.slide && !me.swim && !me.climb, climb: me.climb && !me.ground, vy: me.vy, dir: Math.atan2(-me.vx, -me.vz) - me.yaw, phase: bob / 6.28319, sit: nag ? 5 : boat ? it?.row ? 3 : 4 : me.sit, look: turned ? lerpA(0, me.yaw - yaw, 1) : 0, floor: me.sit || view.self?.seated ? floorAt(me.x, me.y, me.z, me.yaw) : undefined, row: oar.on, own: true, stroke: oar.n, turn: oar.turn }); p.g.position.set(me.x, (dead ? me.swim ? -.5 : me.y : G.ey ?? me.y) + p.lift + (nag ? D.HORSE.seat + nag.o.rise : 0), me.z); p.g.rotation.y = yaw;
+  p.update(dt, { speed: dead || nag ? 0 : me.speed ?? 0, pitch: dead ? 0 : me.pitch, dead, swim: me.swim, reload: act.reload > 0, eat: act.eat > 0, air: !dead && !nag && !me.ground && !me.slide && !me.swim && !me.climb, climb: me.climb && !me.ground, vy: me.vy, dir: Math.atan2(-me.vx, -me.vz) - me.yaw, phase: bob / 6.28319, sit: nag ? 5 : boat ? it?.row ? 3 : 4 : me.sit, look: turned ? lerpA(0, me.yaw - yaw, 1) : 0, floor: me.sit || view.self?.seated ? floorAt(me.x, me.y, me.z, me.yaw) : undefined, row: oar.on, own: true, stroke: oar.n, turn: oar.turn }); p.g.position.set(me.x, (dead ? me.swim ? -.5 : me.y : G.ey ?? me.y) + p.lift + (nag ? D.HORSE.seat + nag.o.rise : 0), me.z); p.g.rotation.y = yaw; if (!dead) { const k = Math.max(0, -me.pitch - .55) * .34; p.g.position.x += Math.sin(me.yaw) * k; p.g.position.z += Math.cos(me.yaw) * k; } /* looking down, the body slips back a little so the eyes never end up inside the chest */
 }
 const turn = { yaw: 0, pitch: 0, on: false };
 function mirror(dt) { // you, beside the inventory: you look to where the mouse is

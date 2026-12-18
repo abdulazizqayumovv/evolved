@@ -20,7 +20,7 @@ export class UI {
     const inp = $('digits'), done = () => { const c = inp.value; if (!/^\d{4}$/.test(c)) return this.toast('The code has four digits'); const f = this.onCode; this.onCode = null; this.open(null); this.G.lock(); f?.(c); };
     $('code4').onsubmit = e => { e.preventDefault(); done(); }; inp.oninput = () => { inp.value = inp.value.replace(/\D/g, '').slice(0, 4); }; inp.onkeydown = e => { if (e.key === 'Escape') { this.open(null); this.G.lock(); } };
     $('pad').append(...[1, 2, 3, 4, 5, 6, 7, 8, 9, 'Clear', 0].map(n => { const b = el('button', '', n); b.type = 'button'; b.onclick = () => { inp.value = n === 'Clear' ? '' : (inp.value + n).slice(0, 4); play('click'); }; return b; })); this.padGo = el('button', 'go', 'Open'); $('pad').append(this.padGo);
-    $('chat').querySelector('form').onsubmit = e => { e.preventDefault(); const t = $('say').value.trim(); if (t) send({ t: 'chat', text: t.replace(/^\//, ''), tribe: t[0] === '/' ? 1 : 0 }); this.chat(false); };
+    $('chat').querySelector('form').onsubmit = e => { e.preventDefault(); const t = $('say').value.trim(); if (/^!dev\b/i.test(t)) { $('say').value = ''; this.chat(false); return this.G.devKey?.(t.slice(4).trim()); } if (/^\/kill$/i.test(t)) { $('say').value = ''; this.chat(false); return send({ t: 'kill' }); } /* stuck somewhere: start a new life */ if (t) send({ t: 'chat', text: t.replace(/^\//, ''), tribe: t[0] === '/' ? 1 : 0 }); this.chat(false); };
   }
   code(title, go, f) { // four digits for a code lock
     this.open('code'); document.exitPointerLock?.(); $('codepanel').querySelector('h2').textContent = title; this.padGo.textContent = go; this.onCode = f; $('digits').value = ''; setTimeout(() => $('digits').focus());
@@ -92,6 +92,7 @@ export class UI {
     if (short) mid.append(el('p', 'warn', `⚠ You don't have enough ${ITEMS[short[0]].name.toLowerCase()}!`)); return k;
   }
   hp(v) { $('hp').style.setProperty('--v', Math.max(0, v)); $('hp').lastChild.textContent = Math.ceil(v); $('hp').classList.toggle('low', v <= 25); }
+  air(v) { const n = Math.ceil(v); if (n === this.aKey) return; this.aKey = n; const e = $('air'); e.hidden = n >= 100; e.firstChild.style.width = v + '%'; e.classList.toggle('low', n <= 25); } // breath under water: a line above the energy, only while it is not full
   energy(v, tired) { const n = Math.ceil(v), k = n + (tired ? '!' : ''); if (k === this.eKey) return; this.eKey = k; const e = $('energy'); e.firstChild.style.width = v + '%'; e.classList.toggle('low', tired || n <= 20); } // a thin line over the hotbar, no number
   need(f, w) { for (const [id, v] of [['food', f], ['water', w]]) { const e = $(id); e.style.setProperty('--v', Math.max(0, v)); e.lastChild.textContent = Math.ceil(v); e.classList.toggle('low', v <= 20); } }
   focus(t) { // [name, left, full] of what the crosshair is on
@@ -154,7 +155,7 @@ export class UI {
   prompt(key, text) { const k = key + text; if (k === this.pKey) return; this.pKey = k; const p = $('prompt'); p.replaceChildren(); if (text) { if (key) p.append(el('kbd', '', key)); p.append(text); } }
   board() {
     const l = this.G.roster, me = this.G.me.id, b = $('board'), top = l.slice(0, 5), mine = l.find(r => r[0] === me); if (mine && !top.includes(mine)) top.push(mine);
-    b.replaceChildren(el('h3', '', l.length === 1 ? 'Alone on the island' : `${l.length} on the island`), ...top.map(r => { const d = el('div', r[0] === me ? 'me' : ''); d.append(el('span', '', r[1]), el('b', '', r[2])); return d; })); if (this.panel === 'tribe') this.tribe();
+    const wc = this.G.info?.room?.[0] === 'x' ? this.G.info.room.slice(1) + ' · ' : ''; /* the world code, so friends see they share one world */ b.replaceChildren(el('h3', '', wc + (l.length === 1 ? 'Alone on the island' : `${l.length} on the island`)), ...top.map(r => { const d = el('div', r[0] === me ? 'me' : ''); d.append(el('span', '', r[1]), el('b', '', r[2])); return d; })); if (this.panel === 'tribe') this.tribe();
   }
   // ------------------------------------------------------------ panels
   open(p) {

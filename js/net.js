@@ -6,6 +6,10 @@ import { TICK, PROTOCOL } from './shared/defs.js';
 
 const PREFIX = `evolved-game-v${PROTOCOL}-`, PART = 5000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// What the player is told when a shared world cannot be reached. Never open a world of one's own instead: friends who
+// typed the same code would then each play alone, and their chat would go nowhere
+const NO_NET = 'Could not reach the game network. Check your internet connection and try again.';
+const BLOCKED = 'The world is there, but your computer could not connect to its host. Some networks (mobile data, school or office Wi-Fi, VPNs) block direct connections between players. Try another network, or let the other player host.';
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); } catch { /* private mode or full */ } },
@@ -100,26 +104,28 @@ export class Net {
   // room: 'w1', 'w2'… for public worlds (moves on when full) or a private code
   async play(room, isPublic, solo = false) {
     const gen = ++this.gen; this.isPublic = isPublic; this.solo = solo; if (solo) return this.offline(room);
-    if (typeof Peer === 'undefined' || !navigator.onLine) return this.offline(room);
+    if (typeof Peer === 'undefined' || !navigator.onLine) return this.on.lost(NO_NET);
     let k = isPublic ? +room.slice(1) || 1 : 0;
     for (let i = 0; i < 12 && gen === this.gen; i++) {
       const r = await this.enter(isPublic ? 'w' + k : room, 0, gen);
       if (r === 'ok' || gen !== this.gen) return;
-      if (r === 'offline') return this.offline(room);
+      if (r === 'offline') return this.on.lost(NO_NET);
       if (isPublic && (r === 'full' || r === 'unreachable')) { k++; continue; }
-      return this.on.lost(r === 'full' ? 'This world is full (30 players).' : r === 'version' ? 'The host runs another version of the game. Reload the page.' : 'Could not reach this world. Try again, or pick another code.');
+      return this.on.lost(r === 'full' ? 'This world is full (30 players).' : r === 'version' ? 'The host runs another version of the game. Reload the page.' : r === 'blocked' ? BLOCKED : 'Could not reach this world. Try again, or pick another code.');
     }
   }
   async enter(room, rank, gen) {
+    let stuck = 0, down = 0; // stuck: the host is there but does not answer; down: the broker did not answer
     for (let i = 0; i < 5 && gen === this.gen; i++) {
       this.on.status(i ? 'Still looking for the world…' : 'Looking for the world…');
-      const j = await this.join(room); if (j !== 'none' && j !== 'timeout') return j;
+      const j = await this.join(room); if (j === 'offline') { if (++down >= 3) return 'offline'; await sleep(1500); continue; } if (j !== 'none' && j !== 'timeout') return j;
       if (j === 'none' && rank) { await sleep(rank * 1600); rank = 0; continue; } // give the player before us a chance
       this.on.status('Opening the world…');
-      const h = await this.open(room); if (h !== 'taken') return h;
+      const h = await this.open(room); if (h === 'ok') return h;
+      if (h === 'taken' && j === 'timeout') stuck++; else if (h === 'offline' && ++down >= 3) return 'offline';
       await sleep(1200 + Math.random() * 1500);
     }
-    return 'unreachable';
+    return stuck >= 2 ? 'blocked' : 'unreachable';
   }
   me() { // our own line to the broker
     if (this.peer && !this.peer.destroyed && this.peer.open) return Promise.resolve(this.peer);
@@ -162,9 +168,8 @@ export class Net {
     if (gen !== this.gen) return; const now = ++this.gen, room = this.room; this.conn?.close(); this.conn = null;
     this.on.moving?.();
     const r = await this.enter(room, this.rank, now); if (r === 'ok' || now !== this.gen) return;
-    if (r === 'offline') return this.offline(room);
-    if (this.isPublic) return this.play('w1', true);
-    this.on.lost('The host left and the world could not be moved.');
+    if (this.isPublic && r !== 'offline') return this.play('w1', true);
+    this.on.lost(r === 'offline' ? NO_NET : r === 'blocked' ? BLOCKED : 'The host left and the world could not be moved.');
   }
   open(room) { // become the host: whoever gets the name on the broker first wins
     return new Promise(res => {

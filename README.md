@@ -9,6 +9,8 @@ Internet kerak: 3D kutubxona (three.js) va o'yinchilarni tanishtiruvchi xizmat (
 
 ## Do'stlar bilan o'ynash uchun internetga qo'yish (tekin)
 
+O'yin hozir **https://evolved-ayf1.vercel.app** da turadi. Kod GitHub'da (abdulazizqayumovv/evolved), har bir `git push` dan keyin Vercel saytni o'zi yangilaydi.
+
 O'yin faqat oddiy fayllardan iborat, server kerak emas. Saytga kerakli narsa: `index.html`, `style.css` va `js` papkasi.
 Ularning nusxasi yonidagi `first-step-web` papkasida turadi. O'yinni o'zgartirsang, shu uchtasini qaytadan nusxala. Quyidagilardan biri yetadi:
 
@@ -28,7 +30,8 @@ Tekin manzil `nom.netlify.app` kabi bo'ladi. `.io` domeni esa har yili pullik.
 
 Cheklovlar:
 
-- Ba'zi tarmoqlar (qattiq firewall, ayrim mobil internet) to'g'ridan-to'g'ri ulanishga yo'l qo'ymaydi. Bunday o'yinchi boshqa dunyoga tushadi.
+- Ba'zi tarmoqlar (qattiq firewall, ayrim mobil internet) to'g'ridan-to'g'ri ulanishga yo'l qo'ymaydi. Bunday o'yinchi endi jimgina alohida dunyoga tushib qolmaydi: o'yin "ulanib bo'lmadi" deb aytadi, boshqa Wi-Fi yoki VPN'siz urinib ko'rish kerak.
+- Kim bilan bir dunyodasan, Tab ro'yxatining tepasida ko'rinadi: dunyo kodi va oroldagilar soni.
 - 30 kishida hostning internetidan soniyasiga taxminan 0,3 MB chiqish tezligi ketadi.
 - Dunyo host brauzerida saqlanadi. Hamma chiqib ketsa, dunyo oxirgi host yoki so'nggi nusxani olgan o'yinchi qaytganda davom etadi. Baza doim turishi kerak bo'lsa, bitta kompyuterda o'yin oynasini ochiq qoldir.
 - Sening narsalaring va joning o'z brauzeringda ham saqlanadi. Brauzer ma'lumotini tozalasang, o'chadi.
@@ -44,7 +47,7 @@ Cheklovlar:
 | Otda W, Shift, A D, S, Space | yo'rtish, chopish, burilish, to'xtash va orqaga yurish, sakrash. E bilan minasan va tushasan |
 | Chap tugma | urish, otish, yeyish, joylashtirish (kamon: bosib tort, qo'yib yubor) |
 | O'ng tugma | mushket va miltiq bilan nishonga olish; qurilish rejasi (Building plan) bilan bosib tursang, nima qurishni tanlaydigan dumaloq menyu ochiladi |
-| E | ochish, meva va barg yig'ish, tirik tovuq yoki xo'rozni tutish, daryo-ko'ldan suv ichish |
+| E | ochish, meva va barg yig'ish, yerda yotgan narsani olish (ustidan yurib o'tsang, o'zi olinmaydi), tirik tovuq yoki xo'rozni tutish, daryo-ko'ldan suv ichish |
 | Narvonda (ladder) W / S | W yuqoriga, S pastga olib boradi, qayoqqa qarashing ahamiyatsiz; tepada S bossang narvonga tushasan, Space qo'yib yuboradi |
 | Tab | inventar, yasash, kiyim. Inventar yonida personajing turadi va boshini sichqoncha tomonga buradi |
 | 1–6, g'ildirak | qo'ldagi narsa |
@@ -57,6 +60,7 @@ Cheklovlar:
 | X | bolg'a: buzib olish |
 | Inventarda ikki marta bosish | ovqatni yeydi (qo'ldagidek 1,1 soniyada); quti yoki sandiq ochiq bo'lsa, narsani u yoqqa yoki bu yoqqa o'tkazadi |
 | T, M, Enter | qabila, xarita, chat |
+| Chatda `/kill` | o'zingni o'ldirish, masalan biror joyda qotib qolsang |
 | Xaritada bosish | belgi qo'yish; belgini bossang, o'chadi. Belgilar kompasda masofasi bilan ko'rinadi |
 | Qulf (Lock), kodli qulf (Code lock) | qo'lga olib, o'z eshiging, sandig'ing yoki toolboxingga bos; kodli qulf 4 xonali kod so'raydi |
 | Dinamit (Dynamite) | qo'lga olib, devor yoki eshikka bos va qoch: 8 soniyada portlaydi |
@@ -64,7 +68,12 @@ Cheklovlar:
 ## Orolda nima bor
 
 - Xarita shaxmat taxtasidek A1–H8 kataklarga bo'lingan. Katta orolning sharqida kichikroq ikkinchi orol bor, ularni yog'och ko'prik (dock) bog'laydi. Ba'zi joylar tekis va bo'sh, ba'zilari qalin o'rmon yoki rudaga boy. Daryo, ko'llar, 4 ta g'or, 5 ta xaroba, 6 ta kema qoldig'i va 12 ta buzuq mashina bor. G'orlar katta: ichida yursa bo'ladigan xonalari bor, ba'zilarida ikkinchi chiqish yo'li yoki tepasida teshik ham bor. Xarobalar va kemalar xaritada ko'rsatilmaydi, ularni o'zing topasan; g'orlar esa tog'lardek faqat kulrang tosh bo'lib ko'rinadi. Ularning yonida qutilar turadi: har birida 2 xil narsa. Bochkada 1–2 xil. To'pponcha taxminan 85 qutidan birida chiqadi, mushket esa faqat yasaladi.
-- Kema qoldig'ini chopsa yog'och beradi. Daraxt qulaydi, to'nkasi qoladi va bir necha daqiqadan keyin qayta o'sadi.
+- Kema qoldig'ini chopsa yog'och beradi. Daraxt qulaydi, to'nkasi qoladi va bir necha daqiqadan keyin qayta o'sadi. Eman qulaganda 8–14, palma 5–9 barg beradi; archa (pine) barg bermaydi.
+- Kokosli palmani urganda ba'zan (15%) kokos tushadi, bitta palmadan ko'pi bilan 2 ta; qolgani palma qulaganda tushadi.
+- Nayza, kamon, mushket va miltiqlar qo'lda bo'lmasa, odamning orqasiga bog'langan holda ko'rinadi (ko'pi bilan ikkitasi).
+- **Suv ostida kislorod**: 45 soniyaga yetadi, kuch chizig'i ustida havorang chiziq bo'lib ko'rinadi. Tugasa, har soniya jon kamayadi. Suv yuzasida 3 soniyada to'ladi. Klaviaturaga tegmasang, suv seni tezroq yuqoriga ko'taradi.
+- Dengizda baliqlar to'da bo'lib suzadi va oldingidan ko'p. Sayoz suv tubida dengiz o'tlari o'sadi va suv bilan chayqaladi.
+- Qiyalikka chiqish biroz osonlashdi: unchalik tik bo'lmagan tepaliklarga endi bemalol chiqasan.
 - Temir bolta daraxtni, temir cho'kich toshni taxminan 10 zarbada tugatadi, toshdan yasalganlari 15 zarba atrofida. Boshlang'ich tosh har zarbada 4 yog'och yoki 2–3 tosh beradi. Bolta toshdan hech narsa ololmaydi.
 - Qurollar (pichoq, nayza, kamon, to'pponcha, mushket) faqat odam va hayvonga zarar yetkazadi: yog'och va tosh yig'maydi, bochka, quti va sandiqni sindirmaydi.
 - O'lgan hayvondan go'sht olish uchun uni chopish kerak, E tugmasi hech narsa bermaydi.
@@ -96,6 +105,18 @@ Cheklovlar:
 - **Yo'l belgilari va temir bochkalar** yo'l bo'yida turadi, qurol bo'lmagan har qanday narsa bilan sindiriladi. Temir bochkadan doim temir parchalari (Scrap metal), ba'zan tishli g'ildirak (Gears), prujina (Springs), temir quvur, temir yoki o'q chiqadi. Yo'l belgisidan temir quvur (Metal tube) va temir taxta (Metal sign) olinadi.
 - **Recycler** faqat yoqilg'i quyish shoxobchalarida turadi: har birida bittadan, tashqarida, garajning yon devoriga taqab qo'yilgan. Uni yasab bo'lmaydi. U hech kimniki emas: hamma ishlata oladi, lekin hech kim buza olmaydi va olib keta olmaydi. Ichiga qo'yilgan narsani boshqalar ham olishi mumkin. Yoqilg'isiz ishlaydi. Temir quvur 5 soniyada 3 scrap va 1 temirga, temir taxta 5 scrap ga aylanadi. Scrap keyinchalik o'yin puli bo'ladi.
 - G'orlar har xil shaklda, bittasi tog'dek katta.
+
+## Dev cheatlar (faqat o'zing uchun)
+
+Loyiha papkasidagi `dev-key.txt` faylida maxfiy kalit bor (u GitHub'ga yuklanmaydi). Undagi `!dev ...` qatorini o'yindagi chatga bir marta yoz, shu brauzer eslab qoladi. Keyin:
+
+| Tugma | Vazifasi |
+|---|---|
+| F2 | noclip: devorlardan o'tib, qaragan tomonga uchish; Space yuqoriga, Ctrl pastga |
+| F3 | tezlik: 1x → 2x → 4x |
+| F4 | jon, ochlik, chanqoq, kuch va kislorodni to'ldirish |
+
+`!dev off` kalitni shu brauzerdan o'chiradi. Kalitsiz hech kim bu tugmalarni ishlata olmaydi: host har safar imzoni tekshiradi.
 
 ## Uy va raid qoidalari
 
