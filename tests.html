@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<meta charset="utf-8"><title>Evolved tests</title>
+<style>body{font:15px/1.5 system-ui;margin:24px;background:#10211f;color:#eef}.ok{color:#8fe08f}.bad{color:#ff8a7a}</style>
+<h1>Evolved tests</h1><pre id="out">running…</pre>
+<script type="module">
+import * as D from './js/shared/defs.js';
+import { World } from './js/shared/world.js';
+import { CAVES } from './js/shared/cave.js';
+import { Sim } from './js/host/sim.js';
+import { newAnimal } from './js/host/animals.js';
+import { homes, nextStep, doorOf, chestOf, settle, cleanHome } from './js/host/homes.js';
+const out = document.getElementById('out'); out.textContent = ''; let bad = 0; const lines = [];
+const log = (t, c) => { const d = document.createElement('div'); d.textContent = t; d.className = c; out.append(d); lines.push((c === 'bad' ? 'FAIL ' : c === 'ok' ? 'ok   ' : '     ') + t); };
+const test = async (name, f) => { try { const r = await f(); log(name + (r ? ' · ' + r : ''), 'ok'); } catch (e) { bad++; log(name + ' · ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join(' '), 'bad'); console.error(e); } };
+const eq = (a, b, m = '') => { if (JSON.stringify(a) !== JSON.stringify(b)) throw Error(`${m} expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`); };
+const ok = (v, m) => { if (!v) throw Error(m); };
+const quiet = { bots: false, animals: false, machines: false }; // the station recyclers have a test of their own
+function join(sim, name, key = name.padEnd(12, '#'), rec) {
+  const box = [], cid = sim.connect(m => box.push(typeof m === 'string' ? JSON.parse(m) : m));
+  const send = m => sim.receive(cid, JSON.stringify(m));
+  send({ t: 'hello', v: D.PROTOCOL, key, name, rec });
+  return { cid, box, send, p: sim.conns.get(cid)?.p, last: t => box.filter(m => m.t === t).at(-1), n: t => box.filter(m => m.t === t).length };
+}
+const run = (sim, s) => { for (let i = 0; i < s * D.TICK; i++) sim.tick(); };
+const flat = (w, test = () => true) => { for (let x = -420; x < 420; x += 3) for (let z = -420; z < 420; z += 3) if (w.h(x, z) > 2.2 && w.h(x, z) < 16 && w.slope(x + 1.5, z + 1.5) < .12 && w.dry(x, z) < .05 && w.road(x, z) > 14 && !w.nodesNear(x, z, 7).length && !w.blocked(x, z, 7) && test(x, z)) return [x + 1.5, z + 1.5]; throw Error('no flat place'); };
+const put = (sim, p, x, z) => { p.x = x; p.z = z; p.y = sim.w.h(x, z); p.hist.length = 0; };
+const stock = (p, o) => { for (const [k, n] of Object.entries(o)) D.give(p.inv, D.makeSlot(k, n)); };
+const at = (s, [a, b]) => [s.x + a * Math.cos(s.rot) + b * Math.sin(s.rot), s.z - a * Math.sin(s.rot) + b * Math.cos(s.rot)]; // from the metres of a cave to the island's
+const trail = (w, s, p) => { const [x, z] = at(s, p[0]), b = { x, z, y: 0, vx: 0, vy: 0, vz: 0, ground: true }, l = []; b.y = w.ground(x, z, w.h(x, z)); for (const q of p.slice(1)) { const [X, Z] = at(s, q); let t = 0; for (; t < 25 && Math.hypot(X - b.x, Z - b.z) > .9; t += .05) { const d = Math.hypot(X - b.x, Z - b.z); b.vx = (X - b.x) / d * 4; b.vz = (Z - b.z) / d * 4; w.move(b, .05); } if (t >= 25) break; l.push(b.y - s.y); } return l; }; // walks from point to point; how high it stood at each
+const aimAt = (a, b, h = 1.1) => ({ y: Math.atan2(-(b.x - a.x), -(b.z - a.z)), p: Math.atan2(b.y + h - a.y - D.EYE, Math.hypot(b.x - a.x, b.z - a.z)) });
+
+await test('island has land, sea, mountains and every resource', () => {
+  const w = new World(), k = {}; let land = 0, top = 0; for (const n of w.nodes) k[n.t] = (k[n.t] || 0) + 1;
+  for (const h of w.H) { if (h > 0) land++; top = Math.max(top, h); }
+  ok(top > 30 && top < 75, 'top ' + top); ok(land / w.H.length > .2 && land / w.H.length < .45, 'land ' + land / w.H.length);
+  for (const t of Object.keys(D.NODES)) ok(k[t] >= (t.endsWith('_part') ? 6 : { drum: 18, roadsign: 14, crate: 28, coconut: 15, melon: 32, sulfur: 50, blueberry: 45, blackberry: 45, berry: 45 }[t] ?? 60), t + ' ' + k[t]);
+  return JSON.stringify(k) + ' top ' + top.toFixed(0) + ' land ' + (land / w.H.length * 100).toFixed(0) + '%';
+});
+await test('bots fill the world: 1 player 20, 19 players 2, 20 players 1, 21 players 0', () => {
+  const s = new Sim(null, { animals: false }), bots = () => [...s.actors.values()].filter(a => a.bot).length, l = [];
+  for (let i = 1; i <= 30; i++) { l.push(join(s, 'P' + i)); eq(bots(), Math.max(0, 21 - i), i + ' players:'); }
+  const x = join(s, 'late'); eq(x.last('no')?.why, 'full'); ok(!x.p, '31st got in');
+  while (l.length > 5) s.disconnect(l.pop().cid); eq(bots(), 16);
+});
+await test('every recipe, set and cooking result exists', () => {
+  for (const r of D.RECIPES) { ok(D.ITEMS[r.id], r.id); for (const k in r.cost) ok(D.ITEMS[k], k); }
+  const made = new Set(D.RECIPES.map(r => r.id)); for (const i of Object.values(D.ITEMS)) if (['tool', 'gun', 'bow', 'ammo', 'armor', 'place', 'lock', 'bomb'].includes(i.kind) && i.id !== 'rock' && i.id !== 'recycler' && !D.PLAN.includes(i.id)) ok(made.has(i.id), 'cannot make ' + i.id); // recyclers only stand in the gas stations; the building plan makes toolboxes, ladders, fences and gates
+  for (const a of Object.values(D.ANIMALS)) for (const k in a.loot) ok(D.ITEMS[k], k);
+});
+await test('gathering wood, crafting a hatchet', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), n = s.w.nodes.find(n => n.t === 'oak');
+  put(s, a.p, n.x + n.r + 1, n.z); const v = aimAt(a.p, { x: n.x, y: n.y, z: n.z });
+  for (let i = 0; i < 11; i++) { a.send({ t: 'atk', y: v.y, p: v.p }); run(s, .8); } eq(D.count(a.p.inv, 'wood'), 44);
+  a.send({ t: 'craft', id: 'stone_hatchet' }); eq(D.count(a.p.inv, 'stone_hatchet'), 0);
+  stock(a.p, { stone: 20, rope: 1 }); a.send({ t: 'craft', id: 'stone_hatchet' }); eq(D.count(a.p.inv, 'stone_hatchet'), 1); eq(D.count(a.p.inv, 'wood'), 14);
+  a.p.sel = a.p.inv.findIndex(q => q?.id === 'stone_hatchet'); a.p.y = s.w.h(a.p.x, a.p.z);
+  for (let i = 0; i < 14 && n.alive; i++) { a.send({ t: 'atk', y: v.y, p: v.p }); run(s, .8); } ok(!n.alive, 'tree still stands'); ok(a.n('node') === 1, 'node message');
+});
+await test('raw meat hurts, a campfire cooks it, cooked meat heals', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), [x, z] = flat(s.w); put(s, a.p, x, z);
+  a.p.inv.fill(null); a.p.inv[0] = D.makeSlot('raw_boar', 3); a.p.inv[1] = D.makeSlot('campfire'); a.p.inv[8] = D.makeSlot('wood', 10);
+  a.send({ t: 'eat', s: 0 }); run(s, 1.3); eq(a.p.hp, 90);
+  a.p.sel = 1; a.send({ t: 'build', c: { k: 'campfire', x: x + 1.5, y: s.w.h(x + 1.5, z), z, r: 0 } }); const f = [...s.w.structs.values()][0]; ok(f, 'no campfire: ' + a.last('toast')?.text);
+  a.send({ t: 'use', k: 's', id: f.s }); eq(a.last('cont').k, 'campfire'); a.send({ t: 'qm', a: 'inv', i: 0 }); a.send({ t: 'qm', a: 'inv', i: 8 });
+  run(s, 14); ok(D.count(f.inv, 'cooked_boar') === 2, JSON.stringify(f.inv)); ok(D.count(f.inv, 'charcoal') >= 2, 'charcoal'); ok(!f.lit, 'still burning');
+  a.p.hp = 40; const i = f.inv.findIndex(q => q?.id === 'cooked_boar'); a.send({ t: 'mv', a: 'cont', i, b: 'inv', j: 2 }); a.send({ t: 'eat', s: 2 }); run(s, 1.3); ok(Math.abs(a.p.hp - 65) < 1.5, 'hp ' + a.p.hp);
+});
+await test('places: caves, ruins, shipwrecks and cars, all with crates; nothing grows into them or into a hill', () => {
+  const w = new World(), k = {}; for (const s of w.sites) k[s.t] = (k[s.t] ?? 0) + 1; eq([k.cave, k.ruin, k.wreck, k.car], [7, 5, 6, 12]); for (const s of w.sites) if (s.t !== 'boulder') ok(w.nodes.some(n => n.t === 'crate' && Math.hypot(n.x - s.x, n.z - s.z) < s.R + 2), s.t + ' without a crate');
+  let low = 9, worst = 9; for (const n of w.nodes) if (D.isTree(n.t)) { const c = D.NODES[n.t].crown, b = n.y + c[0] * n.s; low = Math.min(low, c[0] * n.s); for (let a = 0; a < 6.2; a += .4) worst = Math.min(worst, b - w.h(n.x + Math.cos(a) * c[1] * n.s, n.z + Math.sin(a) * c[1] * n.s)); ok(!w.blocked(n.x, n.z, n.r), n.t + ' inside a rock'); } ok(low > 2.4, 'branches at ' + low); ok(worst > .6, 'a branch comes within ' + worst + ' of the ground');
+  for (const s of w.caves) for (const q of CAVES[s.den].ways) if (!q[7] && Math.hypot(q[0], q[1]) > s.R * .75) { const l = trail(w, s, [[q[0] * 1.15, q[1] * 1.15], [q[0], q[1]], [q[3], q[4]]]); ok(l.length === 2, `cannot enter the ${CAVES[s.den].name} from ${q[0]}, ${q[1]}`); ok(Math.abs(l[1]) < 1.8, 'walked over the cave'); }
+  const b = w.sites.find(s => s.t === 'boulder' && s.s > 1.8), q = { x: b.x + 6, z: b.z, y: w.h(b.x + 6, b.z), vx: 0, vy: 0, vz: 0, ground: true }; for (let i = 0; i < 60; i++) { q.vx = -4; w.move(q, .05); } ok(Math.hypot(q.x - b.x, q.z - b.z) > b.s * .9, 'walked into a boulder'); eq([D.square(1 - D.WORLD / 2, D.WORLD / 2 - 1), D.square(D.WORLD / 2 - 1, 1 - D.WORLD / 2), D.square(1, 1)], ['A1', 'H8', 'E4']); return `lowest branch ${low.toFixed(1)} m, closest to the ground ${worst.toFixed(1)} m, ${k.boulder} boulders`;
+});
+await test('a felled tree falls away from you, leaves nothing to chop, and grows back', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), n = s.w.nodes.find(n => n.t === 'pine'); put(s, a.p, n.x - 1.5, n.z); s.depleteNode(n, a.p); const m = a.last('node'); eq([m.i, m.a], [n.i, 0]); ok(Math.abs(m.r - Math.PI / 2) < .05, 'falls towards ' + m.r); ok(!s.w.nodesNear(n.x, n.z, 1).includes(n), 'still there'); put(s, a.p, n.x + 30, n.z); run(s, D.NODES.pine.time * 1.35); ok(n.alive, 'did not grow back'); eq(a.last('node').a, 1);
+});
+await test('a shipwreck is chopped for wood', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), n = s.w.nodes.find(n => n.t === 'stern_part'); a.p.inv.fill(null); a.p.inv[0] = D.makeSlot('iron_hatchet'); a.p.sel = 0; put(s, a.p, n.x + n.r + .9, n.z); const v = aimAt(a.p, n, 1); for (let i = 0; i < 40 && n.alive; i++) { a.send({ t: 'atk', y: v.y, p: v.p }); run(s, .75); } ok(!n.alive, 'left ' + n.left); eq(D.count(a.p.inv, 'wood'), D.NODES.stern_part.hp); ok(a.box.some(m => m.t === 'fx' && m.n === n.i && m.l === 520 - 17), 'health is not told');
+});
+await test('crates hold better things than barrels, always whole numbers', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'); let got = 0; for (const n of s.w.nodes.filter(n => n.t === 'crate').slice(0, 30)) { s.smash(a.p, n, { dmg: 999 }, n); const b = [...s.bags.values()].at(-1), l = b.inv.filter(Boolean); eq(l.length, 2, 'things'); for (const q of l) { ok(Number.isInteger(q.n) && D.CRATE.some(e => e[0] === q.id), q.id + ' ' + q.n); got++; } }
+  const sim = new Sim(null, { animals: false }), b = join(sim, 'Bob'); for (const q of [...sim.actors.values()].filter(q => q.bot)) { q.stock = { wood: 9.400000000000002, stone: 107.4 }; sim.hurt(q, 999, b.p, 'Rock'); } for (const q of sim.bags.values()) for (const i of q.inv) ok(!i || Number.isInteger(i.n), i?.id + ' ' + i?.n); for (const q of sim.w.structs.values()) for (const i of q.inv ?? []) ok(!i || Number.isInteger(i.n), 'chest ' + i?.id + ' ' + i?.n); return got + ' things';
+});
+await test('smelter cooks meat too', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), [x, z] = flat(s.w), f = s.addStruct({ k: 'smelter', x, y: s.w.h(x, z), z, r: 0 }, a.p.pid); f.inv[0] = D.makeSlot('raw_bear', 2); f.inv[1] = D.makeSlot('iron_ore', 2); f.inv[2] = D.makeSlot('wood', 6); f.inv[3] = D.makeSlot('raw_egg', 1); run(s, 20); eq([D.count(f.inv, 'cooked_bear'), D.count(f.inv, 'iron_bar'), D.count(f.inv, 'cooked_egg')], [2, 2, 1]);
+});
+await test('chicken coop: hens lay, a hen and a rooster breed up to 10, nothing else fits in', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), [x, z] = flat(s.w); put(s, a.p, x, z); a.p.inv.fill(null); a.p.inv[0] = D.makeSlot('coop'); a.p.sel = 0; a.send({ t: 'build', c: { k: 'coop', x: x + 2, y: s.w.h(x + 2, z), z, r: 0 } }); const c = [...s.w.structs.values()][0]; ok(c, a.last('toast')?.text);
+  a.p.inv[1] = D.makeSlot('hen'); a.p.inv[2] = D.makeSlot('wood', 5); a.p.inv[3] = D.makeSlot('rooster'); a.send({ t: 'use', k: 's', id: c.s }); eq(a.last('cont').k, 'coop'); a.send({ t: 'qm', a: 'inv', i: 1 }); a.send({ t: 'qm', a: 'inv', i: 2 }); a.send({ t: 'mv', a: 'inv', i: 2, b: 'cont', j: 5, n: 5 }); eq(D.birds(c.inv).concat(D.count(c.inv, 'wood')), [1, 0, 0, 0]);
+  run(s, 260); let q = D.birds(c.inv); eq([q[0], q[1]], [1, 0], 'one hen alone:'); ok(q[2] >= 3, 'eggs ' + q[2]); a.send({ t: 'qm', a: 'inv', i: 3 }); run(s, D.COOP.hatch + 5); q = D.birds(c.inv); eq(q[0] + q[1], 3, 'birds'); run(s, D.COOP.hatch * 12); q = D.birds(c.inv); eq(q[0] + q[1], 10, 'limit'); ok(q[2] <= D.COOP.eggs, 'eggs ' + q[2]); eq(a.last('coop').n, q); const j = new Sim(JSON.parse(JSON.stringify(s.save())), quiet); eq(D.birds([...j.w.structs.values()][0].inv), q, 'saved:'); return q.join(' / ');
+});
+await test('hens are caught alive and let go again; a raw egg can be eaten', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), [x, z] = flat(s.w); put(s, a.p, x, z); a.p.inv.fill(null); const h = newAnimal(s, 'chicken', x + 1.5, s.w.h(x + 1.5, z), z); a.send({ t: 'use', k: 'a', id: h.id }); eq([D.count(a.p.inv, 'hen'), s.animals.size], [1, 0]); const i = a.p.inv.findIndex(q => q?.id === 'hen'); a.send({ t: 'drop', a: 'inv', i, n: 1 }); eq([D.count(a.p.inv, 'hen'), s.animals.size], [0, 1]);
+  a.p.inv[0] = D.makeSlot('raw_egg', 2); a.p.hp = 50; a.send({ t: 'eat', s: 0 }); run(s, 1.3); ok(a.p.hp >= 52, 'hp ' + a.p.hp); eq(a.p.inv[0].n, 1);
+});
+await test('hens run and seagulls fly when somebody comes near; fish also live in rivers and lakes', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), [x, z] = flat(s.w); put(s, a.p, x, z); const h = newAnimal(s, 'chicken', x + 2, s.w.h(x + 2, z), z), g = newAnimal(s, 'gull', x, s.w.h(x, z + 4), z + 4); g.think = 99; run(s, 4); ok(Math.hypot(h.x - x, h.z - z) > 5, 'hen at ' + Math.hypot(h.x - x, h.z - z)); ok(g.air && g.y > s.w.h(g.x, g.z) + 2, 'gull sits');
+  let n = 0; for (let i = 0; i < 8; i++) { const t = new Sim(null, { bots: false }); n += [...t.animals.values()].filter(q => D.ANIMALS[q.k].swim && t.w.fresh(q.x, q.z)).length / 8; } ok(n > 12, 'fresh water fish ' + n); return n.toFixed(1) + ' fish in fresh water on average'; // one world alone may have 9 or 23
+});
+await test('a seagull steals light things from the hand, never an axe', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), [x, z] = flat(s.w), go = id => { put(s, a.p, x, z); a.p.inv.fill(null); a.p.inv[0] = D.makeSlot(id); a.p.sel = 0; a.p.fresh = -99; a.p.gullAt = 0; s.animals.clear(); const g = newAnimal(s, 'gull', x + 16, s.w.h(x + 16, z), z); g.think = 99; for (let i = 0; i < 25 && a.p.inv[0]; i++) run(s, 1); return g; };
+  ok(go('stone_hatchet').carry === 0 && a.p.inv[0], 'took the axe'); const g = go('cooked_chicken'); ok(!a.p.inv[0], 'did not steal'); eq(g.carry, 'cooked_chicken'); ok(/stole/.test(a.last('toast').text), 'not told'); s.hurt(g, 99, a.p, 'Bow'); ok([...s.bags.values()].some(b => D.count(b.inv, 'cooked_chicken')), 'the loot is lost');
+});
+await test('hunger and thirst: they hurt but never kill; rivers quench, the sea does not', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), [x, z] = flat(s.w); put(s, a.p, x, z); run(s, 60); ok(a.p.food < 97 && a.p.food > 90 && a.p.water < 96, a.p.food + ' ' + a.p.water); ok(a.last('need').w < 100, 'not told'); a.p.food = a.p.water = 0; a.p.hp = 30; run(s, 120); eq(Math.round(a.p.hp), D.NEEDS.floor);
+  let f = null, sea = null; for (let i = -550; i < 550 && !(f && sea); i += 3) for (let j = -550; j < 550; j += 3) { const h = s.w.h(i, j); if (h > -.2 || h < -.8) continue; if (s.w.fresh(i, j)) f ??= [i, j]; else if (Math.hypot(i, j) > 420) sea ??= [i, j]; }
+  put(s, a.p, ...f); a.send({ t: 'use', k: 'w', x: f[0], z: f[1] }); eq(a.p.water, 25); run(s, 1); const w0 = a.p.water; put(s, a.p, ...sea); a.send({ t: 'use', k: 'w', x: sea[0], z: sea[1] }); ok(a.p.water <= w0 && /Salt/.test(a.last('toast').text), 'drank the sea'); const m = s.w.nodes.find(n => n.t === 'melon'); put(s, a.p, m.x + 1, m.z); a.p.inv.fill(null); a.send({ t: 'use', k: 'n', id: m.i }); eq(a.p.inv[0]?.id, 'melon'); const w1 = a.p.water, f1 = a.p.food; a.send({ t: 'eat', s: 0 }); run(s, 1.3); ok(Math.abs(a.p.water - w1 - 10) < .6 && Math.abs(a.p.food - f1 - 5) < .6, 'melon ' + (a.p.water - w1) + ' ' + (a.p.food - f1));
+});
+await test('single player: no bots, no bot houses', () => { const s = new Sim(null, { bots: false }), a = join(s, 'Ann'); run(s, 5); eq([s.actors.size, [...s.w.structs.values()].filter(q => q.o).length], [1, 0]); /* only the station recyclers, which belong to nobody */ ok(s.animals.size > 200, 'animals'); });
+await test('rifles: learnt once with scrap at a workbench, kept for good; a magazine of shots', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), toast = () => a.last('toast')?.text ?? ''; a.p.inv.fill(null); run(s, 1);
+  for (const [k, n] of [['wood', 300], ['steel_bar', 20], ['metal_pipe', 4], ['spring', 6], ['gear', 8], ['iron_bar', 5], ['gunpowder', 40], ['scrap', 400]]) D.give(a.p.inv, D.makeSlot(k, n));
+  a.send({ t: 'craft', id: 'repeater' }); eq(D.count(a.p.inv, 'repeater'), 0, 'made before it was learnt'); a.send({ t: 'craft', id: 'cartridge' }); eq(D.count(a.p.inv, 'cartridge'), 0, 'cartridges before a rifle');
+  a.send({ t: 'learn', id: 'repeater' }); ok(/workbench/i.test(toast()), 'learnt far from a workbench: ' + toast()); eq(D.count(a.p.inv, 'scrap'), 400);
+  s.addStruct({ k: 'workbench', x: a.p.x + 1.5, y: a.p.y, z: a.p.z, r: 0 }, a.p.pid);
+  a.send({ t: 'learn', id: 'repeater' }); eq([a.p.learnt, D.count(a.p.inv, 'scrap'), a.last('learnt')?.l], [['repeater'], 280, ['repeater']]);
+  a.send({ t: 'learn', id: 'repeater' }); eq(D.count(a.p.inv, 'scrap'), 280, 'paid twice'); a.send({ t: 'learn', id: 'cartridge' }); eq(a.p.learnt, ['repeater'], 'cartridges are not sold alone');
+  a.send({ t: 'craft', id: 'repeater' }); eq(D.count(a.p.inv, 'repeater'), 1); a.send({ t: 'craft', id: 'cartridge' }); a.send({ t: 'craft', id: 'cartridge' }); eq(D.count(a.p.inv, 'cartridge'), 8, 'cartridges come with a rifle');
+  a.send({ t: 'craft', id: 'rifle' }); eq(D.count(a.p.inv, 'rifle'), 0, 'the other rifle came free'); a.send({ t: 'learn', id: 'rifle' }); a.send({ t: 'craft', id: 'rifle' }); eq([D.count(a.p.inv, 'rifle'), D.count(a.p.inv, 'scrap')], [1, 28], 'two cartridge batches took 1 scrap each:');
+  const i = a.p.inv.findIndex(q => q?.id === 'repeater'), g = a.p.inv[i]; a.p.sel = i; a.send({ t: 'reload' }); run(s, 4); eq([g.a, D.count(a.p.inv, 'cartridge')], [7, 1], 'loaded');
+  for (let k = 0; k < 3; k++) { a.send({ t: 'atk', y: 0, p: 0 }); run(s, .7); } eq(g.a, 4, 'three shots'); a.send({ t: 'reload' }); run(s, 4); eq([g.a, D.count(a.p.inv, 'cartridge')], [5, 0], 'only one cartridge left');
+  eq(D.cleanSlot({ id: 'repeater', n: 1, a: 99 }).a, 7, 'a magazine holds 7'); eq(D.cleanSlot({ id: 'musket', n: 1, a: 3 }).a, 1);
+  s.hurt(a.p, 999, null, 'test'); const s2 = new Sim(JSON.parse(JSON.stringify(s.save())), quiet), b = join(s2, 'Ann'); eq(b.p.learnt, ['repeater', 'rifle'], 'forgotten after death and a new host');
+  const c = join(s2, 'Bob', undefined, { at: Date.now(), w: D.PROTOCOL, learnt: ['rifle', 'evil', 'cartridge'] }); eq(c.p.learnt, ['rifle'], 'carried from another host, cleaned');
+});
+await test('smelter turns ore into bars; steel needs a smelter nearby', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), [x, z] = flat(s.w); put(s, a.p, x, z); a.p.inv[0] = D.makeSlot('smelter'); a.p.sel = 0; stock(a.p, { iron_bar: 2, charcoal: 2 });
+  a.send({ t: 'craft', id: 'steel_bar' }); eq(D.count(a.p.inv, 'steel_bar'), 0);
+  a.send({ t: 'build', c: { k: 'smelter', x: x + 1.8, y: s.w.h(x + 1.8, z), z, r: 0 } }); a.send({ t: 'craft', id: 'steel_bar' }); eq(D.count(a.p.inv, 'steel_bar'), 1);
+  const f = [...s.w.structs.values()][0]; D.give(f.inv, D.makeSlot('iron_ore', 5)); D.give(f.inv, D.makeSlot('wood', 5)); run(s, 15); eq(D.count(f.inv, 'iron_bar'), 5);
+});
+const build = (s, a, k, g) => { const n = s.w.structs.size, was = a.p.sel, L = a.p.inv.length - 1; a.box.length = 0; if (!a.p.inv.some(q => q?.id === 'plan')) a.p.inv[L] = D.makeSlot('plan'); a.p.sel = a.p.inv.findIndex(q => q?.id === 'plan'); a.send({ t: 'build', c: { k, g, y: 0 } }); a.p.sel = was; return s.w.structs.size > n ? [...s.w.structs.values()].at(-1) : a.last('toast')?.text ?? 'nothing'; };
+const hut = (s, a) => {
+  const [x, z] = flat(s.w), gx = Math.floor(x / 3), gz = Math.floor(z / 3); put(s, a.p, x, z); a.p.inv.fill(null); a.p.inv[0] = D.makeSlot('hammer'); a.p.sel = 0; a.p.inv[9] = D.makeSlot('wood', 500); a.p.inv[10] = D.makeSlot('stone', 500);
+  const o = { gx, gz, f: build(s, a, 'foundation', [gx, gz, 0, 0]) }; ok(o.f.s, 'foundation: ' + o.f);
+  o.n = build(s, a, 'wall', [gx, gz, 0, 0]); o.s = build(s, a, 'wall', [gx, gz + 1, 0, 0]); o.w = build(s, a, 'wall', [gx, gz, 0, 1]); o.e = build(s, a, 'doorway', [gx + 1, gz, 0, 1]); o.d = build(s, a, 'door', [gx + 1, gz, 0, 1]); o.c = build(s, a, 'floor', [gx, gz, 1, 0]);
+  for (const k in o) ok(typeof o[k] !== 'string', k + ': ' + o[k]); return o;
+};
+await test('a hut: rules, doors, upgrade, collapse', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'), h = hut(s, a); eq(s.w.structs.size, 7);
+  ok(typeof build(s, a, 'wall', [h.gx + 5, h.gz, 0, 0]) === 'string', 'wall without floor'); ok(typeof build(s, a, 'wall', [h.gx, h.gz, 0, 0]) === 'string', 'double wall');
+  put(s, b.p, (h.gx + 1.6) * 3, (h.gz + .5) * 3); b.p.inv[0] = D.makeSlot('hammer'); b.p.inv[5] = D.makeSlot('wood', 200); b.p.sel = 0;
+  ok(/base/.test(build(s, b, 'foundation', [h.gx + 1, h.gz, 0, 0])), 'Bob built next to Ann');
+  b.send({ t: 'use', k: 's', id: h.d.s }); ok(h.d.open, 'a door without a lock opens for everybody'); b.send({ t: 'use', k: 's', id: h.d.s });
+  b.p.inv[4] = D.makeSlot('lock'); b.send({ t: 'lock', s: h.d.s, i: 4 }); ok(!h.d.lock, 'Bob locked the door of Ann'); b.p.sel = 0;
+  a.p.inv[4] = D.makeSlot('lock', 2); a.send({ t: 'lock', s: h.d.s, i: 4 }); ok(h.d.lock, 'no lock'); a.send({ t: 'lock', s: h.d.s, i: 4 }); eq(a.p.inv[4].n, 1, 'locks left'); a.p.sel = 0; run(s, .1);
+  b.send({ t: 'use', k: 's', id: h.d.s }); ok(!h.d.open, 'Bob opened the locked door'); const out = [b.p.x, b.p.z]; put(s, b.p, (h.gx + .5) * 3, (h.gz + .5) * 3); b.send({ t: 'use', k: 's', id: h.d.s }); ok(h.d.open, 'trapped inside'); b.send({ t: 'use', k: 's', id: h.d.s }); put(s, b.p, ...out); a.send({ t: 'use', k: 's', id: h.d.s }); ok(h.d.open, 'owner cannot open'); a.send({ t: 'use', k: 's', id: h.d.s }); ok(!h.d.open, 'owner cannot close');
+  const cx = (h.gx + .5) * 3, cz = (h.gz + .5) * 3, body = { x: cx, y: h.f.y, z: cz, vx: 4, vy: 0, vz: 0, ground: true }; for (let i = 0; i < 60; i++) s.w.move(body, .05); ok(body.x < (h.gx + 1) * 3, 'walked through the door');
+  h.d.open = true; s.w.rebox(h.d); body.vx = 4; for (let i = 0; i < 30; i++) { body.vx = 4; s.w.move(body, .05); } ok(body.x > (h.gx + 1) * 3 + 1, 'stuck in an open door ' + (body.x - h.gx * 3));
+  const up = { x: cx, y: h.f.y, z: cz, vx: 0, vy: 9, vz: 0, ground: false }; for (let i = 0; i < 10; i++) s.w.move(up, .05); ok(up.y < h.f.y + 1.2, 'jumped through the ceiling');
+  a.send({ t: 'upgrade', s: h.n.s }); eq([h.n.m, h.n.hp], [1, 800]);
+  a.send({ t: 'upgrade', s: h.n.s }); eq(h.n.m, 1, 'iron for free:'); D.give(a.p.inv, D.makeSlot('iron_bar', 12)); a.send({ t: 'upgrade', s: h.n.s }); eq([h.n.m, h.n.hp, D.count(a.p.inv, 'iron_bar')], [2, 1450, 2]); a.send({ t: 'upgrade', s: h.n.s }); eq(h.n.m, 2);
+  h.n.hp = 1000; a.send({ t: 'upgrade', s: h.n.s }); eq([h.n.hp, D.count(a.p.inv, 'iron_bar')], [1450, 0], 'repair:');
+  put(s, a.p, cx, cz + .6); a.p.y = h.f.y; a.p.sel = 0; const sv = aimAt(a.p, { x: cx, y: h.f.y, z: (h.gz + 1) * 3 }), st = D.count(a.p.inv, 'stone'), blow = () => { a.send({ t: 'atk', y: sv.y, p: sv.p }); run(s, .8); };
+  blow(); eq([h.s.m, h.s.hp, st - D.count(a.p.inv, 'stone')], [1, 800, 40], 'a hammer blow upgrades:'); blow(); eq(h.s.m, 1, 'iron without iron bars'); ok(/need 10 iron/.test(a.last('toast')?.text), a.last('toast')?.text);
+  s.dropStruct(h.f); eq(s.w.structs.size, 0, 'left after the foundation fell:');
+});
+await test('only dynamite breaks a house: 1 stick for wood, 3 for a stone wall, 5 for an iron one', () => {
+  const r = []; for (const tier of [0, 1, 2]) {
+    const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'), h = hut(s, a); h.n.m = tier; h.n.hp = D.STRUCTS.wall.hp[tier]; put(s, a.p, a.p.x + 60, a.p.z); put(s, b.p, (h.gx + .5) * 3, h.gz * 3 - 1.6);
+    for (const w of ['iron_hatchet', 'iron_pickaxe', 'musket', 'iron_spear', 'bow']) { b.p.inv[0] = D.makeSlot(w); b.p.inv[7] = D.makeSlot('arrow', 9); b.p.sel = 0; if (b.p.inv[0].a === 0) b.p.inv[0].a = 1; run(s, 1); const v = aimAt(b.p, { x: h.n.x, y: h.n.y, z: h.n.z }, 1.5); b.send({ t: 'atk', y: v.y, p: v.p, c: 1 }); run(s, .5); eq(h.n.hp, D.STRUCTS.wall.hp[tier], w); } ok(/dynamite/i.test(b.last('toast')?.text), 'no hint');
+    b.p.inv[1] = D.makeSlot('dynamite', 9); let n = 0; while (s.w.structs.has(h.n.s) && n < 9) { b.p.hp = 100; run(s, 1); const v = aimAt(b.p, { x: h.n.x, y: h.n.y, z: h.n.z }, 1.5); b.send({ t: 'bomb', y: v.y, p: v.p, i: 1 }); n++; eq(s.bombs.size, 1, 'bomb'); const x = b.p.x, z = b.p.z; run(s, D.BLAST.fuse - 1); ok(s.w.structs.has(h.n.s), 'too early'); put(s, b.p, x, z - 12); run(s, 1.2); eq(b.p.hp, 100, 'hurt from 12 m'); put(s, b.p, x, z); } eq(n, [1, 3, 5][tier]); eq(b.p.inv[1].n, 9 - n); r.push(n);
+  }
+  const R = D.RECIPES.find(q => q.id === 'dynamite'); eq(R.near, 'workbench'); return r.join(', ') + ' sticks';
+});
+await test('dynamite kills whoever stays next to it; a chest in a house is safe until then, a lock keeps it shut', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'), h = hut(s, a), cx = (h.gx + .5) * 3, cz = (h.gz + .5) * 3; a.p.inv[1] = D.makeSlot('chest'); a.p.sel = 1; a.send({ t: 'build', c: { k: 'chest', x: cx - .6, y: h.f.y, z: cz, r: 0 } }); const c = [...s.w.structs.values()].at(-1); eq(c.k, 'chest', a.last('toast')?.text);
+  a.p.inv[2] = D.makeSlot('lock'); a.send({ t: 'lock', s: c.s, i: 2 }); ok(c.lock, 'chest lock'); put(s, b.p, cx + .6, cz); b.p.y = h.f.y; b.box.length = 0; b.send({ t: 'use', k: 's', id: c.s }); eq(b.n('cont'), 0); s.hitStruct(c, [99, 99], b.p); eq(c.hp, 200);
+  c.lock = 0; put(s, b.p, cx, cz - 3); b.box.length = 0; b.send({ t: 'use', k: 's', id: c.s }); eq(b.n('cont'), 0, 'through the wall'); put(s, b.p, cx + .6, cz); b.p.y = h.f.y; b.send({ t: 'use', k: 's', id: c.s }); eq(b.n('cont'), 1, 'open chest');
+  b.p.inv[1] = D.makeSlot('dynamite'); const v = aimAt(b.p, { x: h.n.x, y: h.n.y, z: h.n.z }); b.send({ t: 'bomb', y: v.y, p: v.p, i: 1 }); run(s, 9); eq(b.p.hp, 0); ok(/Dynamite/.test(b.last('dead')?.how), 'reason'); ok(!s.w.structs.has(h.n.s), 'wall stands');
+});
+await test('whoever leaves lies there for a minute, can be robbed, and comes back to the same spot', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'), [x, z] = flat(s.w); put(s, a.p, x, z); put(s, b.p, x + 1.5, z); stock(b.p, { wood: 50 }); run(s, 1); const body = b.p; s.disconnect(b.cid); ok(s.actors.has(body.id) && body.sleep, 'no body'); eq(s.players.length, 1); run(s, 58); ok(s.actors.has(body.id), 'gone too early'); run(s, 4); ok(!s.actors.has(body.id), 'still there'); eq(a.last('gone').id, body.id);
+  let b2 = join(s, 'Bob'); ok(Math.hypot(b2.p.x - x - 1.5, b2.p.z - z) < .1, 'another place'); eq(D.count(b2.p.inv, 'wood'), 50);
+  s.disconnect(b2.cid); run(s, 5); const b3 = join(s, 'Bob'); ok(Math.hypot(b3.p.x - x - 1.5, b3.p.z - z) < .1, 'another place 2'); eq([...s.actors.values()].filter(q => q.name === 'Bob').length, 1, 'bodies');
+  s.disconnect(b3.cid); const s2 = new Sim(JSON.parse(JSON.stringify(s.save())), quiet); eq([...s2.actors.values()].filter(q => q.sleep && q.name === 'Bob').length, 1, 'next host'); run(s2, 62); eq(s2.actors.size, 0);
+  a.p.inv[0] = D.makeSlot('iron_spear'); a.p.sel = 0; for (let i = 0; i < 6 && b3.p.hp > 0; i++) { const v = aimAt(a.p, b3.p, .3); a.send({ t: 'atk', y: v.y, p: v.p }); run(s, 1); } eq(b3.p.hp, 0, 'sleeper'); eq(D.count([...s.bags.values()][0].inv, 'wood'), 50); run(s, 10); const b4 = join(s, 'Bob'); eq(b4.p.hp, 100); eq(D.count(b4.p.inv, 'wood'), 0); ok(/Ann/.test(b4.last('toast')?.text), 'not told');
+});
+await test('looks are kept and cleaned', () => {
+  const s = new Sim(null, quiet), box = [], cid = s.connect(m => typeof m === 'string' && box.push(JSON.parse(m))), say = l => s.receive(cid, JSON.stringify({ t: 'hello', v: D.PROTOCOL, key: 'look-key-1234', name: 'Zed', look: l })); say([2, 3, 4, 5]); eq(box.filter(m => m.t === 'meta').at(-1).m.l, [2, 3, 4, 5]); s.disconnect(cid); eq(join(s, 'Zed', 'look-key-1234').p.look, [2, 3, 4, 5]); eq(D.cleanLook([99, -1, 'x', 1.5]), [0, 1, 0, 0]); eq(D.cleanLook(null), [0, 1, 0, 0]);
+});
+await test('a new island has bot houses: locked, stocked, walls whole', () => {
+  let n = 0; for (let k = 0; k < 5; k++) { const s = new Sim(null, { animals: false }), l = [...s.known.values()].filter(r => r.bot && r.home); ok(l.length >= 4, 'only ' + l.length); n += l.length; for (const r of l) { ok(doorOf(s, r.home)?.lock, 'door'); ok(chestOf(s, r.home).inv.filter(Boolean).length > 6, 'chest'); const st = nextStep(s, r.home); ok(!st || st.s, 'missing ' + st?.p.k); for (const q of s.w.structs.values()) ok(s.w.supported(q), 'floating ' + q.k); } const a = join(s, 'Ann'); for (const r of l) ok(!s.friendOf(a.p)(r.pid), 'friend'); }
+  return n / 5 + ' on average';
+});
+await test('bots gather wood and build by themselves, go in and out, and repair', () => {
+  const s = new Sim(null, { animals: false, homes: false }); join(s, 'Ann'); eq(homes(s), 0); run(s, 420); const l = [...s.known.values()].filter(r => r.bot && r.home), done = l.filter(r => { const q = nextStep(s, r.home); return !q || q.s; }); ok(l.length >= 4, 'started ' + l.length); ok(done.length >= 2, 'finished ' + done.length + ' of ' + l.length);
+  const r = done[0], b = [...s.actors.values()].find(q => q.pid === r.pid); let inn = 0, outs = 0, was = false; const inside = () => b.x > r.home.g[0] * 3 && b.x < (r.home.g[0] + r.home.w) * 3 && b.z > r.home.g[1] * 3 && b.z < (r.home.g[1] + r.home.d) * 3 && b.y > r.home.y - .2;
+  for (let i = 0; i < 20 * 400 && outs < 2; i++) { s.tick(); if (!i) { b.x = r.home.g[0] * 3 - 3; b.z = r.home.g[1] * 3 - 3; b.y = s.w.h(b.x, b.z); } const q = inside(); if (q && !was) inn++; if (!q && was) outs++; was = q; if (!q && !inn && b.job?.k !== 'home') { const f = r.home; b.job = { k: 'home', h: f, stage: 0, x: 0, z: 0, near: 0, till: s.now + 60 }; b.thinkAt = s.now + 1; } } ok(inn && outs, `in ${inn}, out ${outs}`); b.job = null; s.placeRandom(b); run(s, 5); ok(!doorOf(s, r.home).open, 'left open');
+  const w = [...s.w.structs.values()].find(q => q.o === r.pid && q.k === 'wall'); s.dropStruct(w); b.stock = { wood: 300 }; s.known.get(r.pid).raid = 0; b.job = null; let took = 0; for (let i = 0; i < 200 && s.players.some(q => Math.hypot(q.x - r.home.g[0] * 3, q.z - r.home.g[1] * 3) < 300); i++) s.placeRandom(s.players[0]); /* a bot never jumps over a river where somebody could see it */ for (; took < 400 && nextStep(s, r.home)?.s === undefined && nextStep(s, r.home); took++) run(s, 1); const st = nextStep(s, r.home); ok(!st || st.s, `not repaired after ${took} s, the owner is ${Math.round(Math.hypot(b.x - r.home.g[0] * 3, b.z - r.home.g[1] * 3))} m away`);
+  const s2 = new Sim(JSON.parse(JSON.stringify(s.save())), { animals: false }); eq(homes(s2), homes(s), 'after loading:'); ok(cleanHome({ g: [-240, 30], w: 2, d: 1, y: 5, door: 0, win: -1, m: 0 }), 'a house far out in the desert is lost on loading'); ok([...s2.actors.values()].some(q => q.bot && q.pid === r.pid), 'owner did not come back'); return `${l.length} houses, ${done.length} finished after 7 minutes; ${s.w.structs.size} pieces`;
+});
+await test('blowing up a bot house makes its owner angry, nobody else', () => {
+  const s = new Sim(null, { animals: false }), a = join(s, 'Ann'), r = [...s.known.values()].find(q => q.bot && q.home), d = doorOf(s, r.home), o = [...s.actors.values()].find(q => q.pid === r.pid); a.p.inv[1] = D.makeSlot('dynamite', 2); s.blast({ id: 1, by: a.p, x: d.x, y: d.y + 1, z: d.z, s: d.s }); eq(o.enemy?.id, a.p.id); eq([...s.actors.values()].filter(q => q.bot && q.enemy).length, 1); ok(!s.w.structs.has(d.s) || d.m, 'wooden door stands'); ok(s.known.get(r.pid).raid > s.now, 'no pause');
+});
+const intrude = (far, o = {}) => { // Ann stands in the house of a bot, whose owner is so many metres away
+  const s = new Sim(null, { animals: false }), a = join(s, 'Ann'), r = [...s.known.values()].find(q => q.bot && q.home), h = r.home, b = [...s.actors.values()].find(q => q.pid === r.pid), cx = (h.g[0] + h.w / 2) * 3, cz = (h.g[1] + h.d / 2) * 3;
+  for (const q of [...s.actors.values()]) if (q.bot && q !== b) s.actors.delete(q.id); a.p.fresh = -99; a.p.x = (h.g[0] + .5) * 3; a.p.z = (h.g[1] + .5) * 3; a.p.y = h.y; b.weapon = b.inv[0] = D.makeSlot(o.weapon ?? 'spear'); if (b.weapon.a !== undefined) b.weapon.a = 1; b.brave = 1; b.job = null; b.snack = 0;
+  let best = null; for (let i = 0; i < 64; i++) { const t = (o.turn ?? 0) + i * .7, x = cx + Math.cos(t) * far, z = cz + Math.sin(t) * far; if (s.w.h(x, z) > 1 && !s.w.blocked(x, z, 1) && !s.w.nodesNear(x, z, 1).length) { best = [x, z]; break; } } ok(best, 'no place'); put(s, b, ...best); return { s, a, b, h, r };
+};
+await test('a bot drives a stranger out of its house when it is near, from any side of it', () => {
+  let n = 0, hurt = 0, secs = 0; const N = 24;
+  for (let k = 0; k < N; k++) { const q = intrude(7 + k % 4 * 5, { turn: k * .8, weapon: ['spear', 'knife', 'bow', 'pistol'][k % 4] }); run(q.s, 1); if (q.b.enemy === q.a.p) n++; let t = 1; for (; t < 30 && q.a.p.hp >= 100; t++) { q.a.p.moveAt = q.s.now; run(q.s, 1); } if (q.a.p.hp < 100) { hurt++; secs += t; } if (k === 0) ok(/out of this house/.test(q.a.last('toast')?.text), 'no warning'); }
+  eq(n, N, 'noticed'); ok(hurt >= N * .8, `only ${hurt} of ${N} got to the stranger`); return `${hurt} of ${N} struck, after ${(secs / hurt).toFixed(1)} s`;
+});
+await test('a bot far from its house does not notice; it lets go of whoever leaves without hurting it', () => {
+  const f = intrude(45); for (let i = 0; i < 10; i++) { f.b.job = { k: 'go', x: f.b.x, z: f.b.z, near: 0, till: 1e9 }; run(f.s, .5); } eq(f.b.enemy?.id, undefined, 'noticed from afar'); eq(f.a.p.hp, 100);
+  const q = intrude(8); run(q.s, 1); eq(q.b.enemy?.id, q.a.p.id); const c = [(q.h.g[0] + .5) * 3, (q.h.g[1] + .5) * 3]; let out; for (let i = 0; i < 64 && !out; i++) { const x = c[0] + Math.cos(i * .7) * 36, z = c[1] + Math.sin(i * .7) * 36; if (q.s.w.h(x, z) > 1) out = [x, z]; } put(q.s, q.a.p, ...out); run(q.s, 1); eq(q.b.enemy?.id, undefined, 'still angry');
+  const w = intrude(8), [x, z] = [(w.h.g[0] - 2) * 3, w.h.g[1] * 3]; put(w.s, w.a.p, x, z); run(w.s, 8); eq(w.b.enemy?.id, undefined, 'angry at somebody outside'); eq(w.a.p.hp, 100);
+});
+await test('the same spot is offered by aiming and accepted by the host', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'); hut(s, a); const f = [...s.w.structs.values()][0]; s.dropStruct(f); build(s, a, 'foundation', f.g); build(s, a, 'foundation', [f.g[0] + 1, f.g[1], 0, 0]);
+  a.p.y = f.y; a.p.inv[9] = D.makeSlot('wood', 500); a.p.sel = a.p.inv.findIndex(q => q?.id === 'plan'); let n = 0; ok(a.p.sel >= 0, 'no plan');
+  for (const k of ['wall', 'doorway', 'window', 'stairs', 'door']) for (let y = 0; y < 6.2; y += .4) for (const pitch of [-.7, -.3, 0]) { const c = s.w.aim(k, a.p.x, a.p.y, a.p.z, y, pitch); if (!c || s.w.check(c, () => true)) continue; a.send({ t: 'build', c }); n++; }
+  ok(n > 5, 'only ' + n + ' offers'); eq(a.n('toast'), 0, 'refused: ' + a.last('toast')?.text);
+  const up = s.w.aim('floor', a.p.x, a.p.y, a.p.z, 0, .9); return n + ' pieces, ceiling ' + (up ? 'ok' : 'none');
+});
+await test('stairs can be climbed', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'); hut(s, a); const f = [...s.w.structs.values()][0], w = s.w, [gx, gz] = f.g; s.dropStruct(f);
+  build(s, a, 'foundation', f.g); build(s, a, 'foundation', [gx + 1, gz, 0, 0]); build(s, a, 'wall', [gx + 2, gz, 0, 1]); const st = build(s, a, 'stairs', [gx, gz, 0, 1]), top = build(s, a, 'floor', [gx + 1, gz, 1, 0]); ok(st.s && top.s, st + ' ' + top);
+  const b = { x: gx * 3 + .1, y: f.y, z: gz * 3 + 1.5, vx: 0, vy: 0, vz: 0, ground: true }; for (let i = 0; i < 40; i++) { b.vx = 3; w.move(b, .05); } ok(Math.abs(b.y - f.y - 3) < .1, 'at height ' + (b.y - f.y).toFixed(2) + ' x ' + (b.x - gx * 3).toFixed(2));
+});
+await test('boars and bears attack whoever comes close, not from far away', () => {
+  for (const k of ['boar', 'bear']) { const s = new Sim(null, quiet), a = join(s, 'Ann'), [x, z] = flat(s.w); a.p.fresh = -99; put(s, a.p, x, z); const far = D.ANIMALS[k].near + 9, b = newAnimal(s, k, x + far, s.w.h(x + far, z), z); for (let i = 0; i < 10; i++) { run(s, 1); b.x = x + far; b.z = z; b.y = s.w.h(b.x, z); b.home = [b.x, b.y, z]; } eq(a.p.hp, 100, k + ' from afar'); eq(b.angry, null); b.x = x + 4; b.y = s.w.h(b.x, z); run(s, 7); ok(a.p.hp < 100, k + ' did nothing'); ok(a.n('growl'), 'no growl'); }
+});
+await test('a hurt boar fights back and gives meat and leather', () => {
+  const s = new Sim(null, { bots: false }), a = join(s, 'Ann'), [x, z] = flat(s.w); put(s, a.p, x, z); const b = [...s.animals.values()].find(q => q.k === 'boar');
+  for (const q of s.animals.values()) if (q !== b && D.ANIMALS[q.k].fights) s.animals.delete(q.id);
+  b.x = x + 2; b.z = z; b.y = s.w.h(b.x, z); b.home = [x, b.y, z]; s.hurt(b, 10, a.p, 'Rock'); run(s, 6); ok(a.p.hp < 100, 'boar did nothing'); const hp = a.p.hp;
+  s.hurt(b, 999, a.p, 'Rock'); ok(b.dead, 'alive'); a.p.hp = 100; put(s, a.p, b.x + 1, b.z); for (let i = 0; i < 3; i++) a.send({ t: 'use', k: 'a', id: b.id }); eq([D.count(a.p.inv, 'raw_boar'), D.count(a.p.inv, 'leather'), s.animals.has(b.id)], [0, 0, true], 'E gave something:'); for (let i = 0; i < 3; i++) { const v = aimAt(a.p, b, .4); a.send({ t: 'atk', y: v.y, p: v.p }); run(s, .8); } eq([D.count(a.p.inv, 'raw_boar'), D.count(a.p.inv, 'leather')], [4, 5]); ok(!s.animals.has(b.id), 'body left'); return 'bite left ' + hp;
+});
+await test('every animal lives, birds and fish included', () => {
+  const s = new Sim(null, { bots: false }); join(s, 'Ann'); run(s, 60); const k = {}; for (const a of s.animals.values()) { k[a.k] = (k[a.k] || 0) + 1; ok([a.x, a.y, a.z].every(Number.isFinite), a.k + ' NaN'); const g = s.w.h(a.x, a.z); ok(!D.ANIMALS[a.k].swim || (g < -.2 && a.y < 0), a.k + ' on land ' + g); ok(a.y > g - .6, a.k + ' under ground'); }
+  for (const [n, d] of Object.entries(D.ANIMALS)) eq(k[n], d.n, n); return JSON.stringify(k);
+});
+await test('bots leave everybody alone until they are hurt, then fight back', () => {
+  const s = new Sim(null, { animals: false }), a = join(s, 'Ann'), [x, z] = flat(s.w), bots = [...s.actors.values()].filter(q => q.bot); put(s, a.p, x, z);
+  bots.forEach((b, i) => put(s, b, x + Math.cos(i) * (3 + i * .4), z + Math.sin(i) * (3 + i * .4)));
+  for (let i = 0; i < 90; i++) { a.p.moveAt = s.now; run(s, 1); if (i % 15 === 0) bots.forEach((b, i) => put(s, b, a.p.x + Math.cos(i) * 5, a.p.z + Math.sin(i) * 5)); }
+  eq(a.p.hp, 100); eq([...s.actors.values()].filter(q => q.enemy).length, 0, 'bots with an enemy'); eq(bots.reduce((t, b) => t + b.deaths, 0), 0, 'dead bots');
+  const b = bots[0]; put(s, b, a.p.x + 3, a.p.z); b.brave = 1; b.inv[0] = b.weapon = D.makeSlot('spear'); s.hurt(b, 10, a.p, 'Rock'); eq(b.enemy?.id, a.p.id);
+  for (let i = 0; i < 12; i++) { run(s, 1); b.enemyAt = s.now; } ok(a.p.hp < 100, 'the bot did not fight back'); eq(bots.slice(1).filter(q => q.enemy === a.p).length, 0, 'other bots joined in');
+});
+await test('barrels break and spill one or two things, walked over they go into the pockets', () => {
+  const seen = new Set(); let blows = 0;
+  for (let k = 0; k < 40; k++) {
+    const s = k ? test.s : test.s = new Sim(null, quiet), a = k ? test.a : test.a = join(s, 'Ann'), n = s.w.nodes.filter(n => n.t === 'barrel' && n.alive && !n.up)[0]; a.p.inv.fill(null); a.p.inv[0] = D.makeSlot('rock'); a.p.sel = 0; a.p.hp = 100;
+    const [dx, dz] = [[1.3, 0], [-1.3, 0], [0, 1.3], [0, -1.3]].find(([x, z]) => !s.w.nodesNear(n.x + x * 1.6, n.z + z * 1.6, 1).length) ?? [1.3, 0];
+    const back = () => { put(s, a.p, n.x + dx * 1.6, n.z + dz * 1.6); }; back(); blows = 0;
+    while (n.alive && blows < 12) { const v = aimAt(a.p, n, .6); a.send({ t: 'atk', y: v.y, p: v.p }); run(s, .8); blows++; } ok(!n.alive, 'barrel ' + k + ' stands');
+    const b = [...s.bags.values()].at(-1) ?? null; put(s, a.p, n.x, n.z); run(s, 1.2); eq(s.bags.size, 0, 'left on the ground');
+    const got = a.p.inv.filter(q => q && q.id !== 'rock'); ok(got.length >= 1 && got.length <= 2, 'got ' + got.length); got.forEach(q => seen.add(q.id));
+  }
+  for (const [id] of D.BARREL) ok(D.ITEMS[id], id); const s = test.s; run(s, D.NODES.barrel.time + 60); return blows + ' blows with a rock, ' + seen.size + ' different things from 40 barrels, back again: ' + s.w.nodes.filter(n => n.t === 'barrel' && n.alive).length;
+});
+await test('looking down on a barrel or a rock hits its top', () => {
+  const w = new World(); for (const k of ['barrel', 'iron']) { const n = w.nodes.find(n => n.t === k && !w.nodesNear(n.x, n.z, 3).some(q => q !== n)); for (const [far, aim] of [[1.4, 0], [.9, .1], [0, 0]]) { const oy = n.y + n.h + 1, dx = -far + aim, l = Math.hypot(dx, 1), h = w.ray(n.x + far, oy, n.z, dx / l, -1 / l, 0, 4, { leaf: true }); ok(h?.ref === n && h.d < l + .01, k + ' from ' + far + ': ' + h?.type); } }
+});
+await test('metal drums and road signs break into scrap, tubes and signs; a recycler turns those into scrap and iron', () => {
+  const s = new Sim(null, { bots: false, animals: false }), a = join(s, 'Ann'), at = n => ({ x: n.x, y: n.y, z: n.z }), near = n => [...s.bags.values()].filter(b => Math.hypot(b.x - n.x, b.z - n.z) < 3).flatMap(b => b.inv.filter(Boolean).map(q => q.id));
+  const d = s.w.nodes.find(n => n.t === 'drum'), g = s.w.nodes.find(n => n.t === 'roadsign'); s.smash(a.p, d, { dmg: 999 }, at(d)); s.smash(a.p, g, { dmg: 999 }, at(g));
+  ok(near(d).includes('scrap'), 'a drum without scrap: ' + near(d)); eq(near(g).sort(), ['metal_pipe', 'metal_sign']);
+  const st = s.w.sites.filter(q => q.t === 'station'), m = [...s.w.structs.values()].filter(q => q.k === 'recycler'); eq(m.length, st.length, 'one recycler in every station:'); ok(m.every(q => q.o === 0), 'a recycler belongs to somebody'); ok(!D.RECIPES.some(q => q.id === 'recycler'), 'a recycler can be made');
+  s.harm(m[0], 1e6); s.hitStruct(m[0], [999, 0], a.p); ok(s.w.structs.has(m[0].s), 'a station recycler broke'); const again = new Sim(JSON.parse(JSON.stringify(s.save())), { bots: false, animals: false }); eq([...again.w.structs.values()].filter(q => q.k === 'recycler').length, st.length, 'after loading:');
+  const r = m[0]; r.inv[0] = D.makeSlot('metal_pipe', 1); r.inv[1] = D.makeSlot('metal_sign', 1); r.inv[2] = D.makeSlot('wood', 5); run(s, 11);
+  eq(r.inv.filter(Boolean).map(q => q.id + ' ' + q.n).sort(), ['iron_bar 1', 'scrap 8', 'wood 5']); return `${s.w.nodes.filter(n => n.t === 'drum').length} drums and ${s.w.nodes.filter(n => n.t === 'roadsign').length} signs by the roads`;
+});
+await test('the building plan builds and pays from the bag, the hammer builds nothing; food in the bag is eaten from where it lies', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), [x, z] = flat(s.w); put(s, a.p, x, z); a.p.inv.fill(null); a.p.inv[0] = D.makeSlot('hammer'); a.p.inv[1] = D.makeSlot('plan'); a.p.inv[8] = D.makeSlot('wood', 300); a.p.inv[9] = D.makeSlot('stone', 40); a.p.inv[10] = D.makeSlot('rope', 2); a.p.sel = 0;
+  const q = { k: 'toolbox', x: x + 1.2, z, r: 0 }; q.y = s.w.h(q.x, q.z); a.send({ t: 'build', c: q }); eq(s.w.structs.size, 0, 'the hammer built');
+  a.p.sel = 1; a.send({ t: 'build', c: q }); eq(s.w.structs.size, 1, 'no toolbox: ' + a.last('toast')?.text); eq([D.count(a.p.inv, 'wood'), D.count(a.p.inv, 'stone'), D.count(a.p.inv, 'rope')], [200, 10, 0]);
+  const l = { ...q, k: 'gate', x: x - 2.5 }; l.y = s.w.h(l.x, l.z); a.send({ t: 'build', c: l }); eq(s.w.structs.size, 1, 'a gate without rope'); ok(/rope/i.test(a.last('toast')?.text), a.last('toast')?.text);
+  ok(D.PLAN.every(k => D.planCost(k) && D.PLAN_TELL[k] && D.STRUCTS[k]), 'a piece of the plan without a cost or a name');
+  a.p.inv[14] = D.makeSlot('cooked_boar', 2); a.p.food = 30; a.send({ t: 'eat', s: 14, bag: 1 }); run(s, 1.4); eq(a.p.inv[14]?.n, 1, 'not eaten'); ok(a.p.food > 30, 'not fed'); eq(a.p.sel, 1, 'the hand changed');
+});await test('drums lie about, stand in piles and on cars; the one on top falls when the one under it breaks; rubbish lies around and is only to look at', () => {
+  const s = new Sim(null, { bots: false, animals: false }), a = join(s, 'Ann'), w = s.w, d = w.nodes.filter(n => n.t === 'drum'), up = d.filter(n => n.on !== undefined), lo = w.nodes[up[0]?.on];
+  ok(up.length && d.some(n => n.lie) && d.some(n => n.up && n.on === undefined), 'no piles, lying or carried drums'); ok(up.every(n => w.nodes[n.on]?.t === 'drum' && Math.abs(n.y - w.nodes[n.on].y - .83) < .01), 'a drum floats');
+  s.smash(a.p, lo, { dmg: 999 }, { x: lo.x, y: lo.y, z: lo.z }); ok(!lo.alive && !up[0].alive, 'the top one stayed up');
+  for (const e of s.regrow) e[0] = e[1] === lo ? s.now + 999 : s.now - 1; a.p.x += 40; s.slow(.5); ok(!up[0].alive, 'came back in the air'); for (const e of s.regrow) e[0] = s.now - 1; s.slow(.5); ok(lo.alive && up[0].alive, 'not back');
+  ok(w.litter.length > 150 && w.litter.every(o => w.road(o.x, o.z) >= 5.9 && Number.isFinite(o.y)), 'rubbish on the road');
+  return `${d.length} drums, ${up.length} on top of others, ${d.filter(n => n.lie).length} lying, ${w.litter.length} bits of rubbish`;
+});
+await test('the far corner of the island fits in a snapshot', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'); a.p.x = b.p.x = D.WORLD / 2 - 5; a.p.z = b.p.z = -D.WORLD / 2 + 5; a.box.length = 0; run(s, .5);
+  const v = new DataView(a.box.filter(m => m instanceof ArrayBuffer).at(-1)); let hit = false; for (let o = 0; o + 9 <= v.byteLength; o++) if (Math.abs(v.getInt16(o + 3) / D.POS - b.p.x) < .1 && Math.abs(v.getInt16(o + 7) / D.POS - b.p.z) < .1) hit = true; ok(hit, 'position lost');
+});
+await test('knight armour: least damage, slightly slower', () => {
+  const full = set => Object.fromEntries(D.SLOTS.map(sl => [sl, Object.values(D.ITEMS).filter(i => i.set === set && i.slot === sl).map(i => D.makeSlot(i.id))[0] ?? null]));
+  const pts = D.SETS.map(q => D.armorPts(full(q))); for (let i = 1; i < pts.length; i++) ok(pts[i] > pts[i - 1], pts.join()); const sl = D.slowOf(full('steel')); ok(sl < .95 && sl > .8, sl); eq(D.slowOf(full('iron')), 1); return pts.join(' / ') + '%, speed ' + Math.round(sl * 100) + '%';
+});
+await test('death drops a bag, respawn is somewhere else, tribe mates can hurt each other', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'), [x, z] = flat(s.w); put(s, a.p, x, z); put(s, b.p, x + 2, z); stock(b.p, { wood: 33 });
+  a.send({ t: 'tribe', op: 'new', name: 'Wolves' }); a.send({ t: 'tribe', op: 'invite', id: b.p.id }); b.send({ t: 'tribe', op: 'accept' }); ok(a.p.tribe && a.p.tribe === b.p.tribe, 'not one tribe');
+  for (let i = 0; i < 20 && b.p.hp > 0; i++) { const v = aimAt(a.p, b.p); a.send({ t: 'atk', y: v.y, p: v.p }); run(s, .8); } eq(b.p.hp, 0); eq(a.p.kills, 1);
+  const bag = [...s.bags.values()][0]; eq(D.count(bag.inv, 'wood'), 33); run(s, 3); b.send({ t: 'respawn' }); eq(b.p.hp, 100); ok(Math.hypot(b.p.x - x, b.p.z - z) > 20, 'same place'); eq(b.p.inv[0].id, 'rock');
+  a.send({ t: 'use', k: 'b', id: bag.id }); a.send({ t: 'qm', a: 'cont', i: bag.inv.findIndex(q => q?.id === 'wood') }); eq(D.count(a.p.inv, 'wood'), 33);
+});
+await test('bow, pistol and musket hit; ammo is used; reload works', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'), [x, z] = flat(s.w); put(s, a.p, x, z); put(s, b.p, x + 6, z); const r = [];
+  for (const w of ['bow', 'pistol', 'musket']) { a.p.inv[0] = D.makeSlot(w); a.p.sel = 0; D.give(a.p.inv, D.makeSlot(w === 'bow' ? 'arrow' : 'bullet', 2)); b.p.hp = 100; const v = aimAt(a.p, b.p); if (w !== 'bow') { a.send({ t: 'reload' }); run(s, 4.2); } a.send({ t: 'atk', y: v.y, p: v.p, c: 1 }); run(s, .6); ok(b.p.hp < 100 && b.p.hp > 0, w + ' hp ' + b.p.hp); eq(D.count(a.p.inv, w === 'bow' ? 'arrow' : 'bullet'), 1, w); r.push(w + ' ' + Math.round(100 - b.p.hp)); a.p.inv.fill(null); } return r.join(', ');
+});
+await test('cheating with position is refused', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'); run(s, 1); const v = new DataView(new ArrayBuffer(23)), x0 = a.p.x; v.setUint8(0, 2); v.setFloat32(1, a.p.x > 0 ? -100 : 100); v.setFloat32(5, 5); v.setFloat32(9, a.p.z); s.receive(a.cid, v.buffer); eq(a.p.x, x0); ok(a.last('tp'), 'no correction');
+  for (const m of [{ t: 'mv', a: 'inv', i: -1, b: 'inv', j: 1e9 }, { t: 'mv', a: '__proto__', i: 0, b: 'eq', j: 'x' }, { t: 'constructor' }, { t: 'craft', id: 'nope' }, { t: 'build', c: { k: 'toString', y: 1 } }, { t: 'build', c: { k: 'wall', g: [0, 0, 99, 9], y: 1 } }, { t: 'atk' }, { t: 'use', k: 'n', id: 'a' }, { t: 'drop', a: 'inv', i: 'length' }]) a.send(m); run(s, .5);
+});
+await test('save and load keep the base, the chest and the player', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), h = hut(s, a); a.p.inv[0] = D.makeSlot('chest'); a.send({ t: 'build', c: { k: 'chest', x: (h.gx + .5) * 3, y: h.f.y, z: (h.gz + .5) * 3 - .5, r: 0 } }); const c = [...s.w.structs.values()].at(-1); eq(c.k, 'chest', a.last('toast')?.text); D.give(c.inv, D.makeSlot('steel_bar', 7)); a.p.hp = 63; a.p.eq.head = D.makeSlot('steel_helmet'); a.send({ t: 'tribe', op: 'new', name: 'Wolves' });
+  const j = JSON.parse(JSON.stringify(s.save())), s2 = new Sim(j, quiet), b = join(s2, 'Ann'); eq(s2.w.structs.size, 8); eq(D.count([...s2.w.structs.values()].find(q => q.k === 'chest').inv, 'steel_bar'), 7); eq([b.p.hp, b.p.eq.head.id, b.p.pid], [63, 'steel_helmet', a.p.pid]); ok(Math.hypot(b.p.x - a.p.x, b.p.z - a.p.z) < .1, 'moved'); ok(b.p.tribe, 'tribe lost'); return Math.round(JSON.stringify(j).length / 1024) + ' KB';
+});
+await test('a world from an older island: the base moves with everything in it, its owner wakes up beside it', () => {
+  for (const ver of [2, 3, 4, 5]) {
+    const s = new Sim(null, quiet), a = join(s, 'Ann'), h = hut(s, a), c = s.addStruct({ k: 'chest', x: (h.gx + .5) * 3, y: h.f.y, z: (h.gz + .5) * 3 - .5, r: 0 }, a.p.pid); c.inv[3] = D.makeSlot('steel_bar', 7); const j = JSON.parse(JSON.stringify(s.save())); j.v = ver; for (const q of j.structs) q.y += 40; for (const r of j.players) { delete r.food; delete r.water; } if (ver === 2) delete j.sleep;
+    const s2 = new Sim(j, quiet), l = [...s2.w.structs.values()]; eq(l.length, 8, 'pieces'); for (const q of l) ok(s2.w.supported(q), q.k + ' hangs in the air'); const f = l.find(q => q.k === 'foundation'); ok(Math.abs(f.y - s2.w.h(f.x, f.z)) < 3, 'floor at ' + (f.y - s2.w.h(f.x, f.z))); eq(l.find(q => q.k === 'chest').inv[3], { id: 'steel_bar', n: 7 }); if (ver === 2) ok(l.find(q => q.k === 'door').lock, 'no lock');
+    const b = join(s2, 'Ann', undefined, { at: Date.now() + 9000, hp: 80, x: 1, y: 2, z: 3, inv: a.p.inv, eq: {} }); eq(b.p.pid, a.p.pid); ok(Math.hypot(b.p.x - f.x, b.p.z - f.z) < 14, 'woke up ' + Math.hypot(b.p.x - f.x, b.p.z - f.z) + ' m away'); eq([Math.round(b.p.hp), b.p.food], [80, 100]); ok(/new shape/.test(b.last('toast')?.text), 'not told');
+  }
+});
+await test('an iron axe fells a tree and an iron pickaxe breaks a rock in about 10 blows, stone ones need more', () => {
+  const l = []; for (const [tool, t] of [['iron_hatchet', 'palm'], ['iron_hatchet', 'pine'], ['iron_hatchet', 'oak'], ['iron_pickaxe', 'stone'], ['iron_pickaxe', 'iron'], ['iron_pickaxe', 'sulfur'], ['stone_hatchet', 'pine'], ['stone_pickaxe', 'stone']]) {
+    const s = new Sim(null, quiet), a = join(s, 'Ann'), n = s.w.nodes.find(n => n.t === t && (t !== 'palm' || n.nuts) && Math.abs(s.w.h(n.x + n.r + .9, n.z) - n.y) < .3 && !s.w.blocked(n.x + n.r, n.z, 1) && !s.w.nodesNear(n.x, n.z, 3).some(q => q !== n)); a.p.inv.fill(null); a.p.inv[0] = D.makeSlot(tool); a.p.sel = 0; put(s, a.p, n.x + n.r + .9, n.z); a.p.y = Math.max(a.p.y, n.y - .5); let k = 0; for (; k < 40 && n.alive; k++) { const v = aimAt(a.p, n, .7); a.send({ t: 'atk', y: v.y, p: v.p }); run(s, .85); } ok(!n.alive, t + ' stands'); ok(tool.startsWith('iron') ? k >= 9 && k <= 12 : k >= 14 && k <= 17, `${tool} on ${t}: ${k}`); l.push(t + ' ' + k);
+    if (t === 'palm') { const c = [...s.bags.values()].reduce((q, b) => q + D.count(b.inv, 'coconut'), 0) + D.count(a.p.inv, 'coconut'); ok(c >= 2 && c <= 3, 'coconuts ' + c); }
+  } return l.join(', ');
+});
+await test('weapons get nothing out of trees, rocks, barrels, crates and chests and do not harm them, but hurt the living', () => {
+  const arms = Object.values(D.ITEMS).filter(i => i.weapon).map(i => i.id); eq(arms, ['knife', 'machete', 'spear', 'iron_spear', 'bow', 'pistol', 'musket', 'repeater', 'rifle']);
+  for (const id of arms) {
+    const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'), gun = D.ITEMS[id].kind === 'gun'; put(s, b.p, 0, 0); a.p.inv.fill(null); a.p.inv[0] = D.makeSlot(id); a.p.inv[1] = D.makeSlot('arrow', 50); a.p.sel = 0; const all = () => JSON.stringify(a.p.inv.slice(1)), was = all();
+    const hit = (to, h) => { for (let k = 0; k < 2; k++) { if (gun) a.p.inv[0].a = 1; const v = aimAt(a.p, to, h); a.send({ t: 'atk', y: v.y, p: v.p, c: 1 }); run(s, 1.2); a.p.inv[1] = D.makeSlot('arrow', 50); } };
+    for (const t of ['pine', 'stone', 'iron', 'barrel', 'crate']) { const n = s.w.nodes.find(n => n.t === t && !n.up && Math.abs(s.w.h(n.x + n.r + .9, n.z) - n.y) < .4 && !s.w.blocked(n.x + n.r + .9, n.z, .5) && !s.w.nodesNear(n.x, n.z, 3).some(q => q !== n)); if (!n) { ok(t === 'crate', 'no lone ' + t); continue; } put(s, a.p, n.x + n.r + .9, n.z); hit(n, .6); ok(n.alive && n.left === undefined, id + ' harmed ' + t); eq(all(), was, id + ' on ' + t); }
+    const [x, z] = flat(s.w), c = s.addStruct({ k: 'chest', x: x + 1.6, y: s.w.h(x + 1.6, z), z, r: 0 }, b.p.pid); put(s, a.p, x, z); hit(c, .4); eq(c.hp, D.STRUCTS.chest.hp[0], id + ' on a chest'); ok(/only hurt/.test(a.last('toast')?.text), id + ' no hint');
+    put(s, a.p, x, z + 4); put(s, b.p, x + 2, z + 4); b.p.hp = 100; hit(b.p, 1); ok(b.p.hp < 100, id + ' does not hurt people');
+  }
+});
+await test('the starting rock gives 4 wood or 2 to 3 stone a blow', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), seen = new Set(), go = (t, id) => { const n = s.w.nodes.find(n => n.t === t && n.alive && (n.left ?? 99) > 20), k = D.count(a.p.inv, id); s.harvest(a.p, n, D.ITEMS.rock, n); return D.count(a.p.inv, id) - k; };
+  for (let i = 0; i < 40; i++) { eq(go('pine', 'wood'), 4); seen.add(go('stone', 'stone')); ok(go('iron', 'iron_ore') === 1, 'ore'); } eq([...seen].sort(), [2, 3]);
+});
+await test('hatchets get nothing out of rock, the starting rock and pickaxes do', () => {
+  for (const t of ['stone', 'iron', 'sulfur']) for (const [tool, yes] of [['stone_hatchet', 0], ['iron_hatchet', 0], ['rock', 1], ['stone_pickaxe', 1], ['iron_pickaxe', 1]]) {
+    const s = new Sim(null, quiet), a = join(s, 'Ann'), n = s.w.nodes.find(n => n.t === t); a.p.inv.fill(null); a.p.inv[0] = D.makeSlot(tool); a.p.sel = 0; const d0 = a.p.inv[0].d; s.harvest(a.p, n, D.ITEMS[tool], { x: n.x, y: n.y, z: n.z });
+    eq(D.count(a.p.inv, D.NODES[t].gives) > 0, !!yes, tool + ' on ' + t); if (!yes) { ok(/pickaxe/.test(a.last('toast')?.text), 'no hint'); eq(n.left, undefined, 'worn'); eq(a.p.inv[0].d, d0, 'tool worn'); }
+  }
+});
+await test('damage asked for: knife 15, bow 17, spear 20, pistol 25, musket 40, iron pickaxe 15, iron axe 17', () => eq(['knife', 'bow', 'spear', 'pistol', 'musket', 'iron_pickaxe', 'iron_hatchet'].map(k => D.ITEMS[k].dmg), [15, 17, 20, 25, 40, 15, 17]));
+await test('a hit on the head hurts more: half as much again by hand, three quarters more by arrow or ball', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'), [x, z] = flat(s.w), hit = (w, far, h) => { put(s, a.p, x, z); put(s, b.p, x + far, z); a.p.y = b.p.y = s.w.h(x, z) + .01; a.p.inv.fill(null); const q = a.p.inv[0] = D.makeSlot(w); if (q.a === 0) q.a = 1; a.p.inv[1] = D.makeSlot('arrow', 5); a.p.sel = 0; a.p.cd = 0; b.p.hp = 100; const v = aimAt(a.p, b.p, h); a.send({ t: 'atk', y: v.y, p: v.p, c: 1 }); const l = []; for (let i = 0; i < 14 && b.p.hp === 100; i++) run(s, .05); return 100 - b.p.hp; };
+  const r = []; for (const [w, far, k] of [['spear', 1.8, D.HEAD.blow], ['musket', 4, D.HEAD.shot], ['bow', 4, D.HEAD.shot]]) { const body = hit(w, far, 1), head = hit(w, far, 1.65); ok(Math.abs(head / body - k) < .03, `${w}: ${body} and ${head}`); r.push(`${w} ${Math.round(body)} / ${Math.round(head)}`); } return r.join(', ');
+});
+await test('fruit is for thirst; raw fish heals a little, cooked fish more; no muskets in crates or barrels', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), [x, z] = flat(s.w), eat = id => { put(s, a.p, x, z); a.p.inv.fill(null); a.p.inv[0] = D.makeSlot(id); a.p.hp = a.p.food = a.p.water = 30; a.send({ t: 'eat', s: 0 }); run(s, 1.2); return [a.p.hp, a.p.food, a.p.water].map(v => Math.round(v - 30)); };
+  eq(['banana', 'orange', 'pineapple'].filter(f => D.ITEMS[f] || D.NODES[f]), []); for (const f of D.BERRIES) { const n = s.w.nodes.find(n => n.t === f); put(s, a.p, n.x + 1, n.z); a.p.inv.fill(null); a.send({ t: 'use', k: 'n', id: n.i }); eq(D.count(a.p.inv, f), D.NODES[f].hp, f); eq(eat(f), [0, 1, 4], f); } eq(eat('melon'), [0, 5, 10]); eq(eat('coconut'), [0, 3, 8]);
+  for (const f of ['sardine', 'salmon', 'tuna']) { const r = eat('raw_' + f)[0], c = eat('cooked_' + f)[0]; ok(r > 0 && c > r * 2, `${f} ${r} ${c}`); } for (const f of ['boar', 'bear', 'chicken', 'gull']) ok(eat('raw_' + f)[0] < 0, f);
+  for (const l of [D.BARREL, D.CRATE]) ok(!l.some(e => e[0] === 'musket'), 'musket'); ok(!D.BARREL.some(e => e[0] === 'pistol'), 'pistol in a barrel'); const t = D.CRATE.reduce((q, e) => q + e[3], 0); return 'a pistol in one crate of ' + Math.round(1 / (2 * D.CRATE.find(e => e[0] === 'pistol')[3] / t));
+});
+const box = (s, a, h) => { a.p.inv[3] = D.makeSlot('toolbox'); a.p.sel = 3; a.send({ t: 'build', c: { k: 'toolbox', x: (h.gx + .5) * 3 - .6, y: h.f.y, z: (h.gz + .5) * 3, r: 0 } }); a.p.sel = 0; const b = [...s.w.structs.values()].at(-1); eq(b.k, 'toolbox', a.last('toast')?.text); return b; };
+await test('a smaller island lies apart and a dock leads to it', () => {
+  const w = new World(), d = w.sites.find(s => s.t === 'dock'), N = D.GRID + 1, cs = D.WORLD / D.GRID, seen = new Uint8Array(N * N), id = (x, z) => Math.round((z + D.WORLD / 2) / cs) * N + Math.round((x + D.WORLD / 2) / cs);
+  const fill = q => { let n = 0; const l = [q]; seen[q] = 1; while (l.length) { const c = l.pop(); n++; for (const e of [c - 1, c + 1, c - N, c + N]) if (w.H[e] > -.4 && !seen[e]) { seen[e] = 1; l.push(e); } } return n; }, west = id(d.x - d.L - 4, d.z), east = id(d.x + d.L + 4, d.z), big = fill(west); ok(!seen[east], 'the islands touch'); const small = fill(east); ok(small < big * .4 && small > big * .03, `sizes ${big} and ${small}`);
+  const b = { x: d.x - d.L - 5, z: d.z, y: 0, vx: 0, vy: 0, vz: 0, ground: true }; b.y = w.h(b.x, b.z); let low = 9; for (let i = 0; i < 900 && b.x < d.x + d.L + 5; i++) { b.vx = 5; b.vz = 0; w.move(b, .05); if (Math.abs(b.x - d.x) < d.L) low = Math.min(low, b.y); } ok(b.x > d.x + d.L + 4, 'stuck at ' + (b.x - d.x)); ok(low > .6, 'feet at ' + low); return `${Math.round(big * cs * cs / 1e4)} and ${Math.round(small * cs * cs / 1e4)} hectares, dock ${Math.round(d.L * 2)} m`;
+});
+await test('some places are bare, some thick, some between; coconuts on about every fourth palm; rocks rest in the ground', () => {
+  const w = new World(), S = 60, k = [0, 0, 0]; for (let x = -540; x < 540; x += S) for (let z = -540; z < 540; z += S) { let land = 0; for (let i = 5; i < S; i += 10) for (let j = 5; j < S; j += 10) if (w.h(x + i, z + j) > 2 && w.h(x + i, z + j) < 25) land++; if (land < 30) continue; const n = w.nodes.filter(n => (D.isTree(n.t) || D.NODES[n.t].g === 1) && n.x >= x && n.x < x + S && n.z >= z && n.z < z + S).length; k[n < 4 ? 0 : n < 12 ? 1 : 2]++; } ok(k.every(v => v >= 5), 'squares ' + k);
+  const p = w.nodes.filter(n => n.t === 'palm'), q = p.filter(n => n.nuts).length / p.length; ok(q > .17 && q < .33, 'nuts ' + q); for (const s of w.sites) if (s.t === 'boulder') for (let a = 0; a < 6.2; a += .5) for (const q of [.4, .75, 1]) { const r = s.s * q; ok(w.h(s.x + Math.cos(a) * r, s.z + Math.sin(a) * r) > s.y - s.s * Math.sqrt(1.12 ** 2 - q * q), 'there is air under a boulder'); } // the underside of the ball return `${k[0]} bare, ${k[1]} balanced, ${k[2]} thick squares, nuts on ${Math.round(q * 100)}%`;
+});
+await test('Q drops what is in the hand; it lies there until somebody takes it', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), [x, z] = flat(s.w); put(s, a.p, x, z); a.p.inv.fill(null); a.p.inv[2] = D.makeSlot('spear'); a.p.sel = 2; a.send({ t: 'drop', a: 'inv', i: 2 }); eq(a.p.inv[2], null); const b = [...s.bags.values()][0]; eq(b.inv.filter(Boolean).map(q => q.id), ['spear']); run(s, 2); eq(s.bags.size, 1, 'came back by itself'); a.send({ t: 'use', k: 'b', id: b.id }); run(s, .3); eq(D.count(a.p.inv, 'spear'), 1, 'taken with E:'); eq(s.bags.size, 0);
+});
+await test('a boar or a bear cannot reach anybody on a rock, a barrel or a car', () => {
+  for (const kind of ['boar', 'bear']) { const s = new Sim(null, quiet), a = join(s, 'Ann'), w = s.w, l = [w.sites.find(q => q.t === 'car' && w.slope(q.x, q.z) < .25), w.nodes.find(n => n.t === 'barrel' && !n.up && w.slope(n.x, n.z) < .2), w.nodes.find(n => n.t === 'stone' && w.slope(n.x, n.z) < .2)];
+    for (const q of l) { put(s, a.p, q.x, q.z); a.p.y = w.ground(q.x, q.z, 99, 999); ok(a.p.y - w.h(q.x, q.z) > .5, q.t + ' is low'); a.p.hp = 100; a.p.fresh = -99; const m = newAnimal(s, kind, q.x + 4, w.h(q.x + 4, q.z), q.z); s.animals.set(m.id, m); m.angry = a.p; m.till = s.now + 60; for (let i = 0; i < 12; i++) { run(s, .5); a.p.y = w.ground(q.x, q.z, 99, 999); } ok(a.p.hp > 99, `${kind} bit on a ${q.t}: ${a.p.hp}`); s.animals.delete(m.id); } }
+});
+await test('toolbox: only whoever opened it builds around it', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'), h = hut(s, a), t = box(s, a, h); eq(t.auth, [a.p.pid]);
+  let g = null; for (let i = -6; i <= 6 && !g; i++) for (let j = -6; j <= 6; j++) { const d = Math.hypot(i, j) * 3; if (d < 13 || d > 17) continue; const c = { k: 'foundation', g: [h.gx + i, h.gz + j, 0, 0] }; c.y = s.trueY(c); if (!s.w.check(c, () => false)) { g = c.g; break; } } ok(g, 'no free place');
+  b.p.inv[0] = D.makeSlot('hammer'); b.p.inv[5] = D.makeSlot('wood', 400); b.p.sel = 0; put(s, b.p, (g[0] + .5) * 3 + 3, (g[1] + .5) * 3); ok(/toolbox/.test(build(s, b, 'foundation', g)), 'Bob built: ' + b.last('toast')?.text);
+  b.p.inv[2] = D.makeSlot('toolbox'); b.p.sel = 2; const q = { k: 'toolbox', x: b.p.x + 1, z: b.p.z, r: 0 }; q.y = s.w.h(q.x, q.z); b.send({ t: 'build', c: q }); eq(s.w.boxes.size, 1, 'boxes'); b.p.sel = 0;
+  put(s, b.p, (h.gx + .5) * 3 + .6, (h.gz + .5) * 3); b.p.y = h.f.y; b.send({ t: 'use', k: 's', id: t.s }); eq(t.auth, [a.p.pid, b.p.pid]); ok(b.last('cont').need.wood > 10, 'upkeep is not told'); put(s, b.p, (g[0] + .5) * 3 + 3, (g[1] + .5) * 3); const f = build(s, b, 'foundation', g); ok(f.s, 'refused: ' + f);
+  eq(s.w.may((h.gx + 30) * 3, h.gz * 3, b.p.pid), null, 'far away'); const s2 = new Sim(JSON.parse(JSON.stringify(s.save())), quiet); eq([...s2.w.boxes][0].auth, t.auth, 'saved');
+});
+await test('a wall stands on a wall: no ceiling needed, and the hammer offers the spot on top', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), h = hut(s, a), gx = h.gx, gz = h.gz + 1, f = build(s, a, 'foundation', [gx, gz, 0, 0]); ok(f.s, 'foundation: ' + f);
+  const w0 = build(s, a, 'wall', [gx, gz + 1, 0, 0]); ok(w0.s, 'wall: ' + w0); const w1 = build(s, a, 'wall', [gx, gz + 1, 1, 0]); ok(w1.s, 'on the wall: ' + w1); ok(Math.abs(w1.y - w0.y - D.STOREY) < .01, 'height');
+  const w2 = build(s, a, 'window', [gx, gz + 1, 2, 0]); ok(w2.s, 'a window on top: ' + w2); eq(typeof build(s, a, 'wall', [gx + 1, gz, 1, 1]), 'string', 'nothing under it');
+  const c = s.w.aim('wall', (gx + .5) * 3, f.y + 8, (gz + .3) * 3, Math.PI, -.32); /* from up high, looking at the top of the window */ ok(c, 'nothing offered'); eq(c.g, [gx, gz + 1, 3, 0]); ok(Math.abs(c.y - w2.y - D.STOREY) < .01, 'offered at ' + c.y);
+  s.dropStruct(w0); ok(![w1, w2].some(q => s.w.structs.has(q.s)), 'still standing without the wall under it');
+});
+await test('toolbox: whoever opened it knocks pieces down there, every blow in a row twice as hard', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'), h = hut(s, a), wall = h.w, hp = wall.hp; a.p.inv.fill(null); a.p.sel = 0;
+  const hit = (p, blow = true) => s.hitStruct(wall, (D.ITEMS[p.inv[p.sel]?.id] ?? D.FIST).sd, p, blow); /* the slot in the hand */
+  hit(a.p); eq(wall.hp, hp, 'without a toolbox'); const t = box(s, a, h);
+  hit(b.p); eq(wall.hp, hp, 'Bob has not opened it'); hit(a.p, false); eq(wall.hp, hp, 'an arrow');
+  a.p.inv[0] = D.makeSlot('knife'); hit(a.p); eq(wall.hp, hp, 'a weapon'); a.p.inv[0] = null; a.p.wreck = null;
+  const lost = []; for (let i = 0; i < 4; i++) { const was = wall.hp; hit(a.p); lost.push(was - wall.hp); s.now += .7; } eq(lost, [3, 6, 12, 24], 'blows in a row');
+  s.now += 3; let was = wall.hp; hit(a.p); eq(was - wall.hp, 3, 'after a rest it starts again'); s.now += .7; was = wall.hp; hit(a.p); eq(was - wall.hp, 6);
+  a.p.inv[0] = D.makeSlot('iron_hatchet'); a.p.wreck = null; was = wall.hp; hit(a.p); eq(was - wall.hp, 22, 'a hatchet starts higher');
+  let n = 0; while (s.w.structs.has(wall.s) && n < 30) { s.now += .7; hit(a.p); n++; } ok(!s.w.structs.has(wall.s), 'still stands'); ok(n < 8, n + ' blows');
+  s.dropStruct(t); return `a wood wall of ${hp} falls in a few blows`;
+});
+await test('toolbox: takes a little every day; without materials, or without a toolbox, a base falls apart', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), h = hut(s, a), t = box(s, a, h), walls = () => [...s.w.structs.values()].filter(q => q.g), day = D.DAY, hp = () => walls().reduce((n, q) => n + q.hp, 0); const n0 = walls().length, h0 = hp(); s.upkeep(60); eq(hp(), h0, 'grace'); for (const q of walls()) q.free = 0;
+  t.inv[0] = D.makeSlot('wood', 100); for (let i = 0; i < 24; i++) s.upkeep(day / 24); const used = 100 - D.count(t.inv, 'wood'); ok(used >= 15 && used <= 22, 'used ' + used); eq(hp(), h0, 'damaged although paid'); a.p.sel = 0; a.p.inv[5] = D.makeSlot('wood', 9); a.p.inv[6] = D.makeSlot('leaf', 9); put(s, a.p, (h.gx + .5) * 3 + .6, (h.gz + .5) * 3); a.p.y = h.f.y; a.send({ t: 'use', k: 's', id: t.s }); a.send({ t: 'qm', a: 'inv', i: 5 }); a.send({ t: 'qm', a: 'inv', i: 6 }); eq([D.count(a.p.inv, 'leaf'), D.count(t.inv, 'leaf')], [9, 0], 'leaves in the toolbox:');
+  t.inv.fill(null); for (let i = 0; i < 30; i++) s.upkeep(day / 24); ok(hp() < h0 * .85 && hp() > h0 * .6, 'after a day ' + hp() / h0); ok(/falling apart/.test(a.last('toast').text), 'not told'); for (let i = 0; i < 24 * 4; i++) s.upkeep(day / 24); eq(walls().length, 0, 'still standing:');
+  const s2 = new Sim(null, quiet), b = join(s2, 'Bob'); hut(s2, b); for (let i = 0; i < 24 * 2; i++) s2.upkeep(day / 24); const l = [...s2.w.structs.values()]; ok(l.length === 7 && l.every(q => q.hp < D.STRUCTS[q.k].hp[0]), 'without a toolbox'); return `${used} wood a day for ${n0} pieces`;
+});
+await test('code lock: whoever knows the code gets in, and the code is never sent', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'), h = hut(s, a); a.p.inv[4] = D.makeSlot('code_lock', 2); a.send({ t: 'lock', s: h.d.s, i: 4, code: '12' }); ok(!h.d.lock, 'short code'); a.send({ t: 'lock', s: h.d.s, i: 4, code: '7391' }); eq([h.d.lock, a.p.inv[4].n], [2, 1]);
+  put(s, b.p, (h.gx + 1.6) * 3, (h.gz + .5) * 3); b.send({ t: 'use', k: 's', id: h.d.s }); eq([!!h.d.open, b.last('code')?.s], [false, h.d.s]); b.send({ t: 'code', s: h.d.s, code: '1111' }); ok(!h.d.open, 'wrong code opened'); run(s, 1); b.send({ t: 'code', s: h.d.s, code: '7391' }); ok(h.d.open, 'right code'); b.send({ t: 'use', k: 's', id: h.d.s }); ok(!h.d.open, 'must type it again');
+  ok(!b.box.some(m => typeof m.t === 'string' && m.t !== 'welcome' && JSON.stringify(m).includes('7391')), 'the code was sent'); for (let i = 0; i < 4; i++) { b.send({ t: 'code', s: h.d.s, code: '0000' }); run(s, 1); } b.send({ t: 'code', s: h.d.s, code: '7391' }); ok(/Wait/.test(b.last('toast').text), 'can guess forever'); const d = [...new Sim(JSON.parse(JSON.stringify(s.save())), quiet).w.structs.values()].find(q => q.k === 'door'); eq([d.lock, d.code, d.pass], [2, '7391', [a.p.pid, b.p.pid]]);
+});
+await test('ladder: hangs on a wall and is climbed up to the roof', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), h = hut(s, a); put(s, a.p, (h.gx + .5) * 3, h.gz * 3 - 1.6); a.p.inv[0] = D.makeSlot('ladder', 3); a.p.sel = 0; const c = s.w.aim('ladder', a.p.x, a.p.y, a.p.z, Math.PI, .1); ok(c, 'no place'); a.send({ t: 'build', c }); const l = [...s.w.structs.values()].at(-1); eq(l.k, 'ladder', a.last('toast')?.text); ok(l.z < h.gz * 3, 'on the inner side');
+  const b = { x: l.x, y: Math.max(l.y, s.w.h(l.x, l.z - .6)), z: l.z - .5, vx: 0, vy: 0, vz: 0, ground: true }; for (let i = 0; i < 80 && b.z < l.z + 1; i++) { const on = s.w.ladderAt(b.x, b.y, b.z); b.vz = 2; if (on) b.vy = 2.4; s.w.move(b, .05, false, undefined, undefined, !!on); } ok(b.y > h.f.y + 2.9, 'only ' + (b.y - h.f.y)); s.dropStruct(h.n); ok(!s.w.structs.has(l.s), 'hangs in the air'); a.send({ t: 'build', c }); ok(/wall/i.test(a.last('toast').text), 'without a wall');
+});
+await test('bed: wake up in it after death, never in a strange one', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'), [x, z] = flat(s.w); put(s, a.p, x, z); a.p.inv[0] = D.makeSlot('bed'); a.p.sel = 0; a.send({ t: 'build', c: { k: 'bed', x: x + 2, y: s.w.h(x + 2, z), z, r: 0 } }); const q = [...s.w.structs.values()][0]; ok(q, a.last('toast')?.text); put(s, b.p, x + 4, z);
+  const far = p => Math.hypot(p.x - q.x, p.z - q.z), die = (c, bed) => { s.hurt(c.p, 999, null, ''); eq(c.p.hp, 0); run(s, 3); c.send({ t: 'respawn', bed }); eq(c.p.hp, 100); return far(c.p); }; put(s, a.p, x + 90, z); ok(die(a, q.s) < 1, 'not in the bed'); ok(die(b, q.s) > 10, 'in a strange bed'); ok(die(a) > 10, 'asked for another place'); s.dropStruct(q); ok(die(a, q.s) > 3, 'the bed is gone');
+});
+await test('fishing net: stands at the water edge and fills by itself', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), w = s.w; let c = null; for (let i = -500; i < 500 && !c; i += 2) for (let j = -500; j < 500; j += 2) { if (w.h(i, j) > -.4 || w.h(i, j) < -1.2) continue; const q = { k: 'net', x: i, y: 0, z: j, r: 0 }; if (!w.check(q, () => true, 1)) { c = q; break; } } ok(c, 'nowhere'); put(s, a.p, c.x + 1, c.z); a.p.inv.fill(null); a.p.inv[0] = D.makeSlot('net'); a.p.sel = 0; a.send({ t: 'build', c }); const n = [...w.structs.values()][0]; ok(n, a.last('toast')?.text);
+  run(s, D.NET.every * 2 + 5); const k = D.fishIn(n.inv); ok(k === 2 || k === 3, 'fish ' + k); run(s, D.NET.every * 9); eq(D.fishIn(n.inv), D.NET.max); eq(a.last('coop').n, D.NET.max, 'shown'); put(s, a.p, c.x + 1, c.z); a.p.y = -.5; a.send({ t: 'use', k: 's', id: n.s }); eq(a.last('cont')?.k, 'net'); a.send({ t: 'qm', a: 'cont', i: 0 }); ok(D.fishIn(a.p.inv) > 0, 'cannot take it out');
+  const [x, z] = flat(w); ok(/edge/.test(w.check({ k: 'net', x, y: 0, z, r: 0 }, () => true, 1)), 'on dry land');
+});
+await test('a world from before toolboxes: everything stays, the base gets three hours to find a toolbox', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'); hut(s, a); const j = JSON.parse(JSON.stringify(s.save())); j.v = 4; for (const q of j.structs) delete q.free; const s2 = new Sim(j, quiet), l = [...s2.w.structs.values()]; eq(l.length, 7); const hp = l.map(q => q.hp); for (let i = 0; i < 170; i++) s2.upkeep(60); eq(l.map(q => q.hp), hp); for (let i = 0; i < 60; i++) s2.upkeep(60); ok(l.every((q, i) => q.hp < hp[i]), 'never decays'); eq(join(s2, 'Ann').p.pid, a.p.pid);
+});
+await test('the player\'s own newer copy is used on a strange host, bad data is cleaned', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann', 'ann-key-123456', { at: Date.now(), w: D.PROTOCOL, hp: 55, x: 100, y: 5, z: 120, inv: [{ id: 'musket', n: 99, d: 1e9 }, { id: 'evil' }, { id: 'wood', n: 1e9 }], eq: { head: { id: 'wood', n: 1 } } }); eq(a.p.hp, 55); eq(a.p.inv[0], { id: 'musket', n: 1, d: 100, a: 0 }); eq(a.p.inv[1], null); eq(a.p.inv[2].n, 500); eq(a.p.eq.head, null);
+});
+
+// A plain human: 85% of blows land, aims a little off, leads a moving target only partly, reacts a moment late, does not dodge.
+function duel(weapon, eqs) {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), [x, z] = duel.at ??= flat(s.w, (x, z) => [0, 1, 2, 3, 4, 5, 6, 7].every(i => s.w.h(x + Math.cos(i * .785) * 30, z + Math.sin(i * .785) * 30) > 1.2 && [12, 24].every(r => Math.abs(s.w.h(x + Math.cos(i * .785) * r, z + Math.sin(i * .785) * r) - s.w.h(x, z)) < 2))), b = s.makeActor(true, 'Bot'); /* well away from the water */ put(s, a.p, x, z); s.actors.set(b.id, b);
+  Object.assign(b, { tier: 1, weapon: D.makeSlot(weapon), tool: D.makeSlot('stone_hatchet'), knife: D.makeSlot('spear'), job: null, thinkAt: 0, stuck: 0, brave: 1, ready: 0, side: 1, snack: 0 }); if (b.weapon.a !== undefined) b.weapon.a = 1; b.inv = [b.weapon, b.tool, b.knife, ...Array(27).fill(null)];
+  for (const e of eqs) { a.p.eq[D.ITEMS[e].slot] = D.makeSlot(e); b.eq[D.ITEMS[e].slot] = D.makeSlot(e); }
+  const it = D.ITEMS[weapon], ranged = it.kind !== 'tool'; put(s, b, x + (ranged ? 14 : 7), z); b.enemy = a.p; b.enemyAt = 0; a.p.inv = [D.makeSlot(weapon), D.makeSlot('spear'), D.makeSlot(it.ammo ?? 'wood', 90), ...Array(27).fill(null)]; if (it.kind === 'gun') a.p.inv[0].a = 1;
+  let next = .4; const R = Math.random;
+  for (let i = 0; i < 20 * 150 && a.p.hp > 0 && b.hp > 0; i++) {
+    const p = a.p, far = Math.hypot(b.x - p.x, b.z - p.z), lead = ranged && it.speed ? far / it.speed * .7 : 0, v = aimAt(p, { x: b.x + b.vx * lead, y: b.y, z: b.z + b.vz * lead }), near = ranged && far < 4, w = near ? D.ITEMS.spear : it; p.sel = near ? 1 : 0; p.moveAt = s.now; b.enemyAt = s.now;
+    if (w.kind === 'tool') { if (far > w.reach * .8) { p.vx = -Math.sin(v.y) * 5.5; p.vz = -Math.cos(v.y) * 5.5; s.w.move(p, .05); } if (far < w.reach && s.now > next && s.now >= p.cd) { next = s.now + w.cd + .08 + R() * .1; s.attack(p, v.y + (R() < .15 ? 1 : 0), v.p); } }
+    else if (w.kind === 'gun' && !p.inv[0].a) s.reload(p);
+    else if (s.now > next) { next = s.now + (w.draw ?? .5) + w.cd + .2 + R() * .3; const e = () => (R() + R() - 1) * .045; s.attack(p, v.y + e(), v.p + e() + (w.kind === 'bow' ? far / w.speed * 4.5 / w.speed : 0), s.now, 1); }
+    s.tick();
+  }
+  return a.p.hp > 0 && b.hp <= 0 ? 1 : b.hp > 0 && a.p.hp > 0 ? .5 : 0;
+}
+for (const [w, e] of [['rock', []], ['knife', D.BOT_TIERS[1].eq], ['spear', D.BOT_TIERS[1].eq], ['iron_spear', D.BOT_TIERS[3].eq], ['bow', D.BOT_TIERS[2].eq], ['pistol', D.BOT_TIERS[3].eq], ['musket', D.BOT_TIERS[4].eq]])
+  await test(`equal duel with ${w}: the player wins`, async () => { await new Promise(r => setTimeout(r)); let n = 0; const N = 60; for (let i = 0; i < N; i++) n += duel(w, e); const pc = Math.round(n / N * 100); ok(pc >= 75, pc + '% only'); return pc + '% of ' + N; });
+
+const moves = (a, x, y, z, fl) => { const v = new DataView(new ArrayBuffer(23)); v.setUint8(0, 2); [x, y, z, 0, 0].forEach((q, i) => v.setFloat32(1 + i * 4, q)); v.setUint8(21, fl); v.setUint8(22, a.p.sel); return v.buffer; };
+const water = (w, deep = -1.6) => { for (let r = 0; r < 800; r += 4) for (let i = 0; i < 40; i++) { const x = Math.sin(i * .157) * r, z = Math.cos(i * .157) * r; if (w.h(x, z) < deep && w.h(x, z) > -6 && !w.afloat(x, z, 0) && !w.afloat(x, z - 8, 0) && !w.afloat(x, z - 4, 0)) return [x, z]; } throw Error('no water'); };
+await test('energy: running burns it, only sitting brings it back, at 0 nobody runs; it is saved', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), [x, z] = flat(s.w); put(s, a.p, x, z); const y = a.p.y; eq(a.p.energy, 100);
+  s.receive(a.cid, moves(a, x, y, z, 3)); run(s, D.ENERGY.run / 2); ok(Math.abs(a.p.energy - 50) < 4, 'half the time: ' + a.p.energy);
+  s.receive(a.cid, moves(a, x, y, z, 0)); const e = a.p.energy; run(s, 10); eq(a.p.energy, e, 'standing:'); const j = JSON.parse(JSON.stringify(s.save())), b = join(new Sim(j, quiet), 'Ann'); ok(Math.abs(b.p.energy - e) < 1.1, 'not saved ' + b.p.energy);
+  s.receive(a.cid, moves(a, x, y, z, 3)); run(s, D.ENERGY.run); eq([a.p.energy, a.p.tired], [0, true]); ok(a.last('need').e === 0, 'not told');
+  a.p.budget = 0; let far = 0; for (let i = 0; i < 40; i++) { run(s, .1); const k = a.p.x + D.SPRINT * .1; s.receive(a.cid, moves(a, k, s.w.h(k, z), z, 3)); if (a.p.x === k) far++; } ok(far < 34, 'still runs: ' + far);
+  put(s, a.p, x, z); a.p.waitTp = false; s.receive(a.cid, moves(a, x, y, z, 16)); eq(a.p.sit, 1); s.receive(a.cid, moves(a, x, y, z, 48)); eq(a.p.sit, 2); run(s, D.ENERGY.sit + 1); eq([a.p.energy, a.p.tired], [100, false]);
+  s.hurt(a.p, 999, null, ''); run(s, 3); a.send({ t: 'respawn' }); eq([a.p.energy, a.p.sit], [100, 0]);
+});
+await test('energy: swimming burns it, floating does not; a sitting head is lower', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'), [x, z] = water(s.w); a.p.x = x; a.p.z = z; a.p.y = -1.3; a.p.flags = 1; run(s, 20); ok(Math.abs(a.p.energy - (100 - 2000 / D.ENERGY.swim)) < 3, 'swum: ' + a.p.energy); a.p.flags = 0; const e = a.p.energy; run(s, 5); eq(a.p.energy, e);
+  const [u, v] = flat(s.w); put(s, a.p, u, v); put(s, b.p, u, v - 5); b.p.hist.length = 0; const at = h => s.trace(a.p, a.p.x, b.p.y + h, a.p.z, 0, 0, -1, 9); ok(at(1.6)?.head, 'standing head'); b.p.sit = 1; ok(!at(1.6), 'hit above the head'); ok(at(.85)?.head, 'sitting head');
+});
+await test('boat: built from wood and rope, put on water, rowed, left, kept in the save', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'), w = s.w, [x, z] = water(w); a.p.inv.fill(null); stock(a.p, { wood: 300, rope: 7 }); a.send({ t: 'craft', id: 'boat' }); a.send({ t: 'craft', id: 'paddle' }); eq([D.count(a.p.inv, 'boat'), D.count(a.p.inv, 'paddle')], [1, 1]);
+  const [u, v] = flat(w); ok(/shallow/.test(w.check({ k: 'boat', x: u, y: 0, z: v, r: 0 }, () => true, 1)), 'on dry land'); a.p.x = x; a.p.z = z + 3; a.p.y = -1.3; a.p.sel = a.p.inv.findIndex(q => q?.id === 'boat'); a.send({ t: 'build', c: { k: 'boat', x, y: 0, z, r: 0 } }); const q = [...s.boats.values()][0]; ok(q, a.last('toast')?.text); eq(D.count(a.p.inv, 'boat'), 0);
+  a.send({ t: 'use', k: 'o', id: q.id }); eq([a.p.boat, q.seats[0], q.driver], [q.id, a.p.id, 0]); a.p.sel = a.p.inv.findIndex(q => q?.id === 'paddle'); run(s, .2); eq(q.driver, a.p.id, 'steers:');
+  const row = (c, X, Z, r, sp) => { const d = new DataView(new ArrayBuffer(17)); d.setUint8(0, 3); [X, Z, r, sp].forEach((n, i) => d.setFloat32(1 + i * 4, n)); s.receive(c.cid, d.buffer); }, e = a.p.energy; for (let i = 0; i < 10; i++) { run(s, .1); row(a, q.x, q.z - .4, 0, 4); } ok(Math.abs(z - q.z - 4) < .1, 'rowed ' + (z - q.z)); run(s, .05); ok(Math.hypot(a.p.x - q.x, a.p.z - q.z) < 1.5, 'left behind'); eq(a.p.energy, e, 'rowing is free:'); const Z = q.z; row(a, q.x, q.z - 60, 0, 4); eq(q.z, Z, 'flew:');
+  b.p.x = q.x + 1; b.p.z = q.z; b.p.y = -1.3; b.send({ t: 'use', k: 'o', id: q.id }); eq(b.p.boat, q.id); row(b, q.x, q.z + .3, 0, 4); eq(q.z, Z, 'a passenger steers:'); const j = JSON.parse(JSON.stringify(s.save())), n = new Sim(j, quiet); eq(n.boats.size, 1); eq(join(n, 'Ann').p.boat, [...n.boats.values()][0].id, 'back in the boat:');
+  b.send({ t: 'use' }); eq([b.p.boat, q.seats[1]], [0, 0]); ok(w.aside(q, b.p.x, b.p.z) > 0, 'still inside'); s.hurt(a.p, 999, null, ''); eq(q.seats, [0, 0, 0]); s.sink(q); eq(a.n('boatx'), 1);
+});
+await test('a tired bot sits down, rests and gets up again', () => {
+  const s = new Sim(null, { animals: false }), a = join(s, 'Ann'), b = [...s.actors.values()].find(q => q.bot), [x, z] = flat(s.w); put(s, a.p, x + 60, z); put(s, b, x, z); b.energy = 5; let sat = false; for (let i = 0; i < 300 && !sat; i++) { run(s, .1); sat = b.sit > 0; } ok(sat, 'did not sit down'); run(s, D.ENERGY.sit + 4); ok(b.energy > 60 && !b.sit, `energy ${b.energy}, sits ${b.sit}`);
+});
+
+await test('boars and bears attack bots that come close', () => {
+  const s = new Sim(null, { animals: false }), a = join(s, 'Ann'), [x, z] = flat(s.w), b = [...s.actors.values()].find(q => q.bot); put(s, a.p, x + 80, z); put(s, b, x, z); b.fresh = -99; const h = newAnimal(s, 'bear', x + 4, s.w.h(x + 4, z), z); let hit = false;
+  for (let i = 0; i < 200 && !hit; i++) { const hp = b.hp; run(s, .1); hit = b.hp < hp; } ok(hit, 'the bear did nothing, angry: ' + !!h.angry);
+});
+await test('a bot in the water swims ashore', () => {
+  const s = new Sim(null, { animals: false }), a = join(s, 'Ann'), b = [...s.actors.values()].find(q => q.bot), [x, z] = water(s.w); put(s, a.p, ...flat(s.w)); Object.assign(b, { x, z, y: -1.3 }); let t = 0; while (t < 120 && s.w.h(b.x, b.z) < -.9) { run(s, 1); t++; } ok(t < 120, 'still in the water'); return t + ' s';
+});
+await test('steep ground lets nobody stand, flat ground does', () => {
+  const w = new World(), [x, z] = flat(w); eq(w.steep(x, z), null); let n = 0, slid = 0;
+  for (let i = 0; i < 400 && n < 12; i++) { const X = -400 + i * 37 % 800, Z = -400 + i * 91 % 800; if (w.h(X, Z) < 4 || !w.steep(X, Z) || w.blocked(X, Z, 2)) continue; n++; const b = { x: X, y: w.h(X, Z), z: Z, vx: 0, vy: 0, vz: 0, ground: true }; for (let k = 0; k < 90; k++) w.move(b, 1 / 30); if (w.h(X, Z) - b.y > .8 || !w.steep(b.x, b.z)) slid++; }
+  ok(n > 5, 'only ' + n + ' steep places'); ok(slid >= n * .8, `${slid} of ${n} slid`); return `${slid} of ${n} slid down`;
+});
+await test('a long fall hurts, a short one and water do not', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'); put(s, a.p, ...flat(s.w)); s.land(a.p, 3); eq(a.p.hp, 100); s.land(a.p, 7.6); ok(Math.abs(a.p.hp - 54) < 1, 'hp ' + a.p.hp); const [x, z] = water(s.w); Object.assign(a.p, { x, z, y: -1.2 }); s.land(a.p, 30); ok(a.p.hp > 50, 'water hurts'); put(s, a.p, ...flat(s.w)); s.land(a.p, 14); ok(a.p.dead || a.p.hp <= 0, 'alive');
+});
+await test('rain comes and goes, fills a collector, people drink from it', () => {
+  let wet = 0; for (let i = 0; i < 4000; i++) wet += D.rain(i * 6e4) > 0; ok(wet > 300 && wet < 1400, 'raining ' + wet / 40 + '%');
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), [x, z] = flat(s.w); put(s, a.p, x, z); s.raining = () => 0; const c = s.addStruct({ k: 'collector', x: x + 1.5, y: s.w.h(x + 1.5, z), z, r: 0 }, a.p.pid); run(s, 5); ok(!c.lv, 'fills without rain'); s.raining = () => 1; run(s, 40); ok(c.lv > 25 && c.lv < 36, 'level ' + c.lv);
+  s.raining = () => 0; a.p.water = 30; const l = c.lv; a.send({ t: 'use', k: 's', id: c.s }); ok(a.p.water > 54, 'water ' + a.p.water); ok(Math.abs(l - c.lv - D.COLLECTOR.sip) < .1, 'level ' + c.lv); eq([...new Sim(JSON.parse(JSON.stringify(s.save())), quiet).w.structs.values()][0].lv, Math.round(c.lv), 'after saving:');
+});
+await test('fences stop people, a gate opens and can be locked', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Ben'), [x, z] = flat(s.w), Y = s.w.h(x, z), go = (Z = z + 2) => { const q = { x, y: s.w.h(x, Z), z: Z, vx: 0, vy: 0, vz: 0, ground: true }; for (let i = 0; i < 40; i++) { q.vz = -4; s.w.move(q, 1 / 30); } return z + 2 - q.z; };
+  put(s, a.p, x, z + 1.5); put(s, b.p, x + .5, z + 1.5); const f = s.addStruct({ k: 'fence', x, y: Y, z, r: 0 }, a.p.pid); ok(go() < 2, 'through the fence ' + go()); s.w.structs.delete(f.s); const t = new Sim(null, quiet), c = join(t, 'Ann'); put(t, c.p, x, z + 1.5); const g = t.addStruct({ k: 'gate', x, y: Y, z, r: 0 }, c.p.pid), d = join(t, 'Ben'); put(t, d.p, x + .5, z + 1.5); g.lock = 'key'; d.send({ t: 'use', k: 's', id: g.s }); ok(!g.open, 'a stranger opens it'); c.send({ t: 'use', k: 's', id: g.s }); ok(g.open, 'the owner cannot: ' + c.last('toast')?.text);
+});
+await test('a horse: get on, gallop, get off, it stays yours after saving', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Ben'), [x, z] = flat(s.w); put(s, a.p, x, z); put(s, b.p, x + 2, z); const h = newAnimal(s, 'horse', x + 1.5, s.w.h(x + 1.5, z), z); a.send({ t: 'use', k: 'h', id: h.id }); eq([a.p.horse, h.rider], [h.id, a.p.id]); b.send({ t: 'use', k: 'h', id: h.id }); eq(b.p.horse, 0, 'two riders:'); a.send({ t: 'tpok' });
+  const go = (Z, yaw) => { const v = new DataView(new ArrayBuffer(27)), y = s.w.h(a.p.x, Z); v.setUint8(0, 2); [a.p.x, y, Z, 0, 0].forEach((q, i) => v.setFloat32(1 + i * 4, q)); v.setUint8(21, 1); v.setUint8(22, 0); v.setFloat32(23, yaw); s.receive(a.cid, v.buffer); }; const z0 = a.p.z, e = a.p.energy; for (let i = 0; i < 10; i++) { run(s, .1); go(a.p.z + 1, 3); } run(s, .1);
+  const far = a.p.z - z0; ok(far > 8, 'only ' + far); eq([h.x, h.z], [a.p.x, a.p.z], 'the horse is under its rider:'); ok(Math.abs(h.yaw - 3) < .01, 'heading ' + h.yaw); eq(a.p.energy, e, 'riding is free:'); a.send({ t: 'use', k: 'h', id: h.id }); eq([a.p.horse, h.rider, h.kept], [0, 0, true]); const d = Math.hypot(a.p.x - h.x, a.p.z - h.z); ok(d > .8 && d < 1.6, 'got off ' + d);
+  const n = new Sim(JSON.parse(JSON.stringify(s.save())), quiet), k = [...n.animals.values()]; eq([k.length, k[0]?.k, k[0]?.coat, k[0]?.kept], [1, 'horse', h.coat, true]); s.mount(a.p, h); s.hurt(h, 999, b.p, ''); eq(a.p.horse, 0, 'the horse died:'); return far.toFixed(1) + ' m in a second';
+});
+await test('caves: every one has its own shape, passages climb inside the mountain and the tower', () => {
+  const w = new World(); eq(new Set(w.caves.map(s => s.den)).size, w.caves.length); ok(CAVES[w.caves.find(s => CAVES[s.den].name === 'mountain').den].R > 60, 'no mountain'); let top = 0; const up = (name, p, high) => { const s = w.caves.find(s => CAVES[s.den].name === name), l = trail(w, s, p); ok(l.length === p.length - 1, `${name}: stuck after ${l.length} of ${p.length - 1}`); ok(l.at(-1) > high, `${name}: only ${l.at(-1).toFixed(1)} m up`); top = Math.max(top, l.at(-1)); ok(w.inCave(...at(s, p.at(-2)).toSpliced(1, 0, s.y + l.at(-2))), name + ': no roof'); };
+  up('mountain', [[2, 70], [0, 30], [0, 18], [6, -4], [12, -11], [23, -20], [33, -12], [34, 2], [26, 12], [22, 24], [16, 28]], 14); up('mountain', [[23, -20], [33, -12], [34, 2], [26, 12], [16, 8]], 9); up('spire', [[0, 28], [0, 4], [4, 1], [9.6, -2.6], [5.6, -8.6], [-2, -9.6], [-8, -5], [-8.6, 2.6], [-9.6, 9]], 12);
+  for (const n of w.nodes) { const s = w.caveAt(n.x, n.z); if (s) ok(w.stone(s, n.x, n.y + .7, n.z) > Math.min(.35, n.r * .4), `${n.t} in the rock of the ${CAVES[s.den].name}`); } return `${top.toFixed(1)} m up inside the mountain`;
+});
+await test('caves: nobody gets into the rock, whichever way they walk or jump; whoever wakes up in it is pushed out', () => {
+  const w = new World(); eq(w.caves.length, 7); let least = 9, inside = 0, out = 0;
+  for (const s of w.caves) for (let i = 0; i < 24; i++) {
+    const from = i % 2, a = i * .2618, b = { x: s.x + (from ? Math.sin(a) * (s.R + 4) : Math.sin(a) * 2), z: s.z + (from ? Math.cos(a) * (s.R + 4) : Math.cos(a) * 2), y: 0, vx: 0, vy: 0, vz: 0, ground: true }; if (w.stone(s, b.x, s.y + 1, b.z) < .5) continue; b.y = w.ground(b.x, b.z, w.h(b.x, b.z)); const t = from ? a + Math.PI : a;
+    for (let k = 0; k < 260; k++) { const u = t + Math.sin(k * .05) * .9; b.vx = Math.sin(u) * 7; b.vz = Math.cos(u) * 7; if (b.ground && k % 23 === 0) b.vy = 5.5; w.move(b, .05); if (Math.hypot(b.x - s.x, b.z - s.z) > s.R + 12) break; least = Math.min(least, w.stone(s, b.x, b.y + 1, b.z)); if (w.inCave(b.x, b.y, b.z)) inside++; else out++; }
+  }
+  ok(least > .2, 'deep in the rock: ' + least); ok(inside > 300 && out > 300, inside + ' inside, ' + out + ' outside');
+  for (const s of w.caves) for (let i = 0; i < 40; i++) { const r = (4 + i % 10) * s.R / 22, x = s.x + Math.sin(i * 1.3) * r, z = s.z + Math.cos(i * 1.3) * r; if (w.stone(s, x, w.h(x, z) + 1, z) > -.3) continue; const b = { x, z, y: w.ground(x, z, w.h(x, z)), vx: 0, vy: 0, vz: 0, ground: true }; for (let k = 0; k < 80; k++) { b.vx = b.vz = 0; w.move(b, .05); } ok(w.stone(s, b.x, b.y + 1, b.z) > .2, `stuck in the rock at ${r} m: ` + w.stone(s, b.x, b.y + 1, b.z)); }
+  return 'never nearer than ' + least.toFixed(2) + ' m';
+});
+await test('a blow on a car rings like metal, on a cave like stone', () => {
+  const s = new Sim(null, quiet), a = join(s, 'Ann'); a.p.inv.fill(null); a.p.inv[0] = D.makeSlot('iron_pickaxe'); a.p.sel = 0;
+  const hit = (q, dx, dz) => { const n = a.box.length; for (let d = q.R > 16 ? q.R + 2 : 16; d > 1; d -= .4) { put(s, a.p, q.x + dx * d, q.z + dz * d); a.p.y = s.w.ground(a.p.x, a.p.z, a.p.y); const v = aimAt(a.p, { x: q.x, y: a.p.y, z: q.z }, .7); a.send({ t: 'atk', y: v.y, p: v.p }); run(s, 1); const m = a.box.slice(n).find(m => m.t === 'fx' && ['metal', 'stone', 'wood'].includes(m.k)); if (m) return m.k; } };
+  const car = s.w.sites.filter(q => q.t === 'car'), l = car.map(q => hit(q, Math.cos(q.rot), -Math.sin(q.rot))); ok(l.filter(k => k === 'metal').length > car.length * .7, l.join()); const c = s.w.caves[0]; eq(hit({ x: c.x, z: c.z, y: c.y }, Math.cos(c.rot), -Math.sin(c.rot)), 'stone');
+});
+await test('health comes back slowly: faster when well fed, slower when hungry, not at all when starving or just hurt', () => {
+  const after = (food, water, hurt) => { const s = new Sim(null, quiet), a = join(s, 'Ann'), [x, z] = flat(s.w); put(s, a.p, x, z); run(s, 15); a.p.hp = 50; a.p.hurtAt = hurt ? s.now : -99; a.p.food = food; a.p.water = water; run(s, hurt || 20); return a.p.hp - 50; };
+  const N = D.NEEDS, fed = after(90, 90), low = after(30, 90); ok(Math.abs(fed - 20 * N.heal) < .6, 'fed ' + fed); ok(Math.abs(low - 20 * N.slow) < .6, 'hungry ' + low); ok(after(0, 90) < 0 && after(90, 0) < 0, 'heals while starving'); eq(after(90, 90, N.rest - 1), 0, 'right after a wound:');
+  const s = new Sim(null, quiet), a = join(s, 'Ann'); a.p.hurtAt = -99; a.p.hp = 99.5; run(s, 20); eq(a.p.hp, D.HP_MAX); return `${fed.toFixed(1)} and ${low.toFixed(1)} in 20 seconds`;
+});
+await test('a world from before the bigger caves: only a base where a cave has grown is moved', () => {
+  const build = (s, a, x, z) => { const gx = Math.floor(x / 3), gz = Math.floor(z / 3), f = s.addStruct({ k: 'foundation', g: [gx, gz, 0, 0], y: s.w.h((gx + .5) * 3, (gz + .5) * 3) + .2 }, a.p.pid); s.addStruct({ k: 'chest', x: (gx + .5) * 3, y: f.y, z: (gz + .5) * 3, r: 0 }, a.p.pid).inv[0] = D.makeSlot('steel_bar', 5); return f; };
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'), c = s.w.caves[1], [x, z] = flat(s.w, (x, z) => s.w.caves.every(q => Math.hypot(q.x - x, q.z - z) > q.R + 30)); build(s, a, c.x, c.z); const g = build(s, b, x, z).g; const k = flat(s.w, (x, z) => s.w.caves.some(q => Math.hypot(q.x - x, q.z - z) < q.R + 14) && Math.hypot(z - x) > 0), e = join(s, 'Eve'), still = k && build(s, e, ...k).g; const j = JSON.parse(JSON.stringify(s.save())); if (still) { const v = JSON.parse(JSON.stringify(j)); v.v = 9; const m = new Sim(v, quiet), F = p => [...m.w.structs.values()].find(q => q.o === p.pid && q.k === 'foundation'); eq(F(e.p).g, still, 'a good base next to a cave:'); ok(!m.w.blocked(F(a.p).x, F(a.p).z, .5), 'a base in the rock stayed'); } j.v = 8;
+  const n = new Sim(j, quiet), of = p => [...n.w.structs.values()].filter(q => q.o === p.pid), A = of(a.p), B = of(b.p); eq([A.length, B.length], [2, 2]); eq(B.find(q => q.k === 'foundation').g, g, 'the other one stays:'); const f = A.find(q => q.k === 'foundation'); ok(!n.w.caveAt(f.x, f.z), 'still in the cave'); ok(Math.abs(f.y - n.w.h(f.x, f.z)) < 3, 'in the air'); eq(A.find(q => q.k === 'chest').inv[0], { id: 'steel_bar', n: 5 });
+});
+await test('a full world: 5 players, 16 bots, 2 minutes', () => {
+  const s = new Sim(), l = []; for (let i = 0; i < 5; i++) l.push(join(s, 'P' + i)); const t0 = performance.now(); run(s, 120); const ms = (performance.now() - t0) / 2400;
+  for (const a of s.actors.values()) ok([a.x, a.y, a.z].every(Number.isFinite) && a.y > -3, a.name + ' at ' + a.y); ok(ms < 12, 'too slow ' + ms); const snaps = l[0].box.filter(m => m instanceof ArrayBuffer), kb = snaps.reduce((t, m) => t + m.byteLength, 0) / 120 / 1024, b = [...s.actors.values()].filter(a => a.bot);
+  return `${ms.toFixed(2)} ms per step (budget 50), ${kb.toFixed(1)} KB/s per player, kills between bots ${b.reduce((t, a) => t + a.kills, 0)}`;
+});
+log(bad ? bad + ' failed' : 'All passed', bad ? 'bad' : 'ok'); window.RESULT = lines.join('\n'); document.title = bad ? 'FAILED' : 'passed';
+</script>

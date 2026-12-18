@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evolved</title>
+<meta name="description" content="Wash up on a wild island, gather, craft, build a base and fight for it. Free multiplayer survival in the browser.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Rubik:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23128a94'/%3E%3Ccircle cx='5.500' cy='16' r='3.500' fill='%23c98f62'/%3E%3Ccircle cx='26.500' cy='16' r='3.500' fill='%23c98f62'/%3E%3Ccircle cx='16' cy='16' r='10.500' fill='%23573923'/%3E%3Cellipse cx='16' cy='20' rx='7' ry='5.500' fill='%23e0b088'/%3E%3Ccircle cx='12.500' cy='14' r='2.800' fill='%23e0b088'/%3E%3Ccircle cx='19.500' cy='14' r='2.800' fill='%23e0b088'/%3E%3Ccircle cx='12.500' cy='14' r='1.300'/%3E%3Ccircle cx='19.500' cy='14' r='1.300'/%3E%3Cpath d='M12.500 21.500q3.500 2.500 7 0' stroke='%23573923' stroke-width='1.200' fill='none'/%3E%3C/svg%3E">
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js" } }</script>
+<script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+</head>
+<body class="menu">
+<canvas id="c"></canvas>
+
+<main id="menu">
+  <h1>Evolved</h1>
+  <p class="lead">You wash up with a rock in your hand. Gather, craft, build a base, and keep it.</p>
+  <form id="start">
+    <label for="name">Your name</label>
+    <input id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Survivor">
+    <fieldset id="look"><legend>Your look <button type="button" id="dice">Surprise me</button></legend>
+      <span>Hair</span><div class="pick"><button type="button" data-i="1" data-d="-1" aria-label="Previous hair">‹</button><output id="hair"></output><button type="button" data-i="1" data-d="1" aria-label="Next hair">›</button></div>
+      <span>Beard</span><div class="pick"><button type="button" data-i="3" data-d="-1" aria-label="Previous beard">‹</button><output id="beard"></output><button type="button" data-i="3" data-d="1" aria-label="Next beard">›</button></div>
+      <span>Colour</span><div class="cols" id="haircols"></div>
+      <span>Skin</span><div class="cols" id="skins"></div></fieldset>
+    <button class="go" id="play">Play online</button>
+    <div class="row two"><button type="button" id="solo">Single player, no bots</button><button type="button" id="tune">Settings</button></div>
+  </form>
+  <form id="private">
+    <label for="code">Play with friends: everyone types the same world code</label>
+    <div class="row"><input id="code" maxlength="12" autocomplete="off" spellcheck="false" placeholder="for example: ourisland"><button>Enter</button></div>
+  </form>
+  <p id="status" role="status"></p>
+  <details><summary>Controls</summary><dl class="keys">
+    <dt>W A S D</dt><dd>move, Shift to run, Space to jump</dd><dt>Ctrl</dt><dd>sit down and get up. Running and swimming cost energy, only sitting brings it back</dd><dt>Mouse</dt><dd>look, left click to hit, shoot, eat or place</dd><dt>Right click</dt><dd>aim the musket</dd>
+    <dt>E</dt><dd>open, pick up, pick berries, catch hens, drink</dd><dt>Tab</dt><dd>inventory, crafting and clothes</dd><dt>1 – 6, wheel</dt><dd>choose what you hold</dd><dt>R</dt><dd>reload; with the hammer: build mode / upgrade mode. In upgrade mode a hit repairs a piece, or makes it stone, then iron, if you carry enough</dd><dt>Q</dt><dd>drop what is in your hand; in the inventory, what you point at</dd><dt>C / X</dt><dd>hammer: next piece / take down</dd><dt>T, M, Enter</dt><dd>tribe, map, chat</dd><dt>Map</dt><dd>click a place to mark it, the compass shows the way</dd><dt>Ladder</dt><dd>walk against it to climb, look down to go down, Space to let go</dd><dt>Boat</dt><dd>hold it and click deep water, E to get in and out. Hold a paddle: W and S row, A and D turn</dd><dt>Horse</dt><dd>E to get on and off, W to trot, Shift to gallop, A and D turn, Space to jump over fences</dd><dt>Lock</dt><dd>hold it and click your door, gate, chest or toolbox</dd><dt>Dynamite</dt><dd>hold it and click a wall or a door, then run</dd></dl></details>
+</main>
+
+<div id="hud" hidden>
+  <div id="compass"><canvas width="520" height="76"></canvas><b></b></div>
+  <div id="focus"><span></span><div><i></i><b></b></div></div>
+  <div id="cross"></div><div id="hitm"></div><div id="hurt"></div><div id="dirm"></div>
+  <div id="prompt"></div><div id="buildbar"></div>
+  <span id="arm"></span><div id="energy" role="meter" aria-label="Energy"><i></i></div>
+<div id="vital"><div class="dial" id="hp" role="meter" aria-label="Health"><i></i><b></b></div><div class="dial" id="food" role="meter" aria-label="Hunger"><i></i><b></b></div><div class="dial" id="water" role="meter" aria-label="Thirst"><i></i><b></b></div></div>
+  <div id="hot" class="slots"></div><div id="heldname"></div>
+  <div id="corner"><div id="mini"><canvas width="176" height="176"></canvas><b></b></div><div id="clock"></div><div id="delta"></div><div id="board"></div><div id="feed"></div></div><div id="got"></div>
+  <div id="chat"><div id="log" role="log"></div><form><input id="say" maxlength="120" autocomplete="off" placeholder="Message everyone. Start with / for your tribe"></form></div>
+  <div id="invite" hidden><span></span><kbd>Y</kbd> accept <kbd>N</kbd> decline</div>
+</div>
+
+<div id="panels" hidden>
+  <section id="craft" class="panel"><h2>Crafting</h2><nav id="tabs"></nav><div id="recipes"></div><div id="detail"></div></section>
+  <section id="inv" class="panel"><h2>Inventory</h2><div class="body"><div id="eq" class="slots"></div><canvas id="you" role="img" aria-label="Your character and what it wears"></canvas><div id="bag" class="slots"></div></div><div id="bar" class="slots"></div><p class="tip" id="tip">Drag to move, right-drag for half, Shift+click to send across. Hover and press Q to drop.</p></section>
+  <section id="cont" class="panel" hidden><h2></h2><div id="cslots" class="slots"></div><p class="tip"></p><button id="takeall">Take all</button></section>
+</div>
+<section id="map" class="panel center" hidden><h2>You are in <span></span></h2><canvas width="720" height="720"></canvas><p class="tip">Click anywhere to set a mark, click a mark to remove it. Your compass points to your marks. You are the arrow, green dots are your tribe, a red cross is where you last fell.</p></section>
+<section id="codepanel" class="panel center" hidden><h2></h2><form id="code4"><input id="digits" inputmode="numeric" autocomplete="off" maxlength="4" aria-label="Code, four digits" placeholder="0000"><div id="pad"></div></form></section>
+<section id="tribe" class="panel center" hidden><h2>Tribe</h2><div id="tribebody"></div></section>
+<section id="dead" class="center" hidden><h2>You died</h2><p></p><div id="beds"></div><button class="go" id="respawn">Wake up somewhere else</button></section>
+<section id="pause" class="panel center" hidden><h2>Paused</h2><button class="go" id="resume">Back to the island</button>
+  <button id="tune2">Settings: sound, graphics, mouse</button>
+  <p id="where"></p><button id="share">Copy invite link</button><button id="quit">Leave to menu</button><p class="tip">When you leave, your body lies here for 1 minute and can be robbed. Then it disappears, and you come back to the same spot.</p></section>
+<section id="settings" class="panel center" hidden aria-labelledby="sethead"><h2 id="sethead">Settings</h2>
+  <div class="sets">
+    <fieldset><legend>Sound</legend>
+      <label>Everything <output></output><input type="range" data-k="vol" min="0" max="100"></label>
+      <label>Steps, tools, weapons, animals <output></output><input type="range" data-k="fx" min="0" max="100"></label>
+      <label>Sea, rain, birds, crickets <output></output><input type="range" data-k="wild" min="0" max="100"></label></fieldset>
+    <fieldset><legend>Mouse</legend>
+      <label>Speed <output></output><input type="range" data-k="sens" min="20" max="250"></label></fieldset>
+  </div>
+  <fieldset class="sets"><legend>Graphics</legend>
+    <div class="wide"><div class="seg" id="gfx" role="radiogroup" aria-label="Graphics quality"><label><input type="radio" name="gfx" value="auto"><span>Automatic</span></label><label><input type="radio" name="gfx" value="low"><span>Low</span></label><label><input type="radio" name="gfx" value="medium"><span>Medium</span></label><label><input type="radio" name="gfx" value="high"><span>High</span></label><label><input type="radio" name="gfx" value="ultra"><span>Ultra</span></label></div>
+      <p class="tip" id="gfxtip"></p></div>
+    <label id="sharp">Sharpness <output></output><input type="range" data-k="sharp" min="50" max="100" step="5"></label>
+    <label>Brightness <output></output><input type="range" data-k="light" min="60" max="160" step="5"></label>
+    <label class="check wide"><input type="checkbox" id="fpson"> Show frames per second</label>
+  </fieldset>
+  <div class="row"><button class="go" id="done">Done</button><button id="usual">Back to the usual settings</button></div>
+</section>
+<div id="fps" hidden></div>
+<section id="moving" class="center" hidden><h2>The host left</h2><p>Moving the world to another player…</p></section>
+<script type="module" src="js/client/main.js"></script>
+</body>
+</html>
