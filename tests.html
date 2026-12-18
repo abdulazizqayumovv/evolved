@@ -8,7 +8,6 @@ import { World } from './js/shared/world.js';
 import { CAVES } from './js/shared/cave.js';
 import { Sim } from './js/host/sim.js';
 import { newAnimal } from './js/host/animals.js';
-import { homes, nextStep, doorOf, chestOf, settle, cleanHome } from './js/host/homes.js';
 const out = document.getElementById('out'); out.textContent = ''; let bad = 0; const lines = [];
 const log = (t, c) => { const d = document.createElement('div'); d.textContent = t; d.className = c; out.append(d); lines.push((c === 'bad' ? 'FAIL ' : c === 'ok' ? 'ok   ' : '     ') + t); };
 const test = async (name, f) => { try { const r = await f(); log(name + (r ? ' · ' + r : ''), 'ok'); } catch (e) { bad++; log(name + ' · ' + e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join(' '), 'bad'); console.error(e); } };
@@ -179,34 +178,13 @@ await test('whoever leaves lies there for a minute, can be robbed, and comes bac
 await test('looks are kept and cleaned', () => {
   const s = new Sim(null, quiet), box = [], cid = s.connect(m => typeof m === 'string' && box.push(JSON.parse(m))), say = l => s.receive(cid, JSON.stringify({ t: 'hello', v: D.PROTOCOL, key: 'look-key-1234', name: 'Zed', look: l })); say([2, 3, 4, 5]); eq(box.filter(m => m.t === 'meta').at(-1).m.l, [2, 3, 4, 5]); s.disconnect(cid); eq(join(s, 'Zed', 'look-key-1234').p.look, [2, 3, 4, 5]); eq(D.cleanLook([99, -1, 'x', 1.5]), [0, 1, 0, 0]); eq(D.cleanLook(null), [0, 1, 0, 0]);
 });
-await test('a new island has bot houses: locked, stocked, walls whole', () => {
-  let n = 0; for (let k = 0; k < 5; k++) { const s = new Sim(null, { animals: false }), l = [...s.known.values()].filter(r => r.bot && r.home); ok(l.length >= 4, 'only ' + l.length); n += l.length; for (const r of l) { ok(doorOf(s, r.home)?.lock, 'door'); ok(chestOf(s, r.home).inv.filter(Boolean).length > 6, 'chest'); const st = nextStep(s, r.home); ok(!st || st.s, 'missing ' + st?.p.k); for (const q of s.w.structs.values()) ok(s.w.supported(q), 'floating ' + q.k); } const a = join(s, 'Ann'); for (const r of l) ok(!s.friendOf(a.p)(r.pid), 'friend'); }
-  return n / 5 + ' on average';
-});
-await test('bots gather wood and build by themselves, go in and out, and repair', () => {
-  const s = new Sim(null, { animals: false, homes: false }); join(s, 'Ann'); eq(homes(s), 0); run(s, 420); const l = [...s.known.values()].filter(r => r.bot && r.home), done = l.filter(r => { const q = nextStep(s, r.home); return !q || q.s; }); ok(l.length >= 4, 'started ' + l.length); ok(done.length >= 2, 'finished ' + done.length + ' of ' + l.length);
-  const r = done[0], b = [...s.actors.values()].find(q => q.pid === r.pid); let inn = 0, outs = 0, was = false; const inside = () => b.x > r.home.g[0] * 3 && b.x < (r.home.g[0] + r.home.w) * 3 && b.z > r.home.g[1] * 3 && b.z < (r.home.g[1] + r.home.d) * 3 && b.y > r.home.y - .2;
-  for (let i = 0; i < 20 * 400 && outs < 2; i++) { s.tick(); if (!i) { b.x = r.home.g[0] * 3 - 3; b.z = r.home.g[1] * 3 - 3; b.y = s.w.h(b.x, b.z); } const q = inside(); if (q && !was) inn++; if (!q && was) outs++; was = q; if (!q && !inn && b.job?.k !== 'home') { const f = r.home; b.job = { k: 'home', h: f, stage: 0, x: 0, z: 0, near: 0, till: s.now + 60 }; b.thinkAt = s.now + 1; } } ok(inn && outs, `in ${inn}, out ${outs}`); b.job = null; s.placeRandom(b); run(s, 5); ok(!doorOf(s, r.home).open, 'left open');
-  const w = [...s.w.structs.values()].find(q => q.o === r.pid && q.k === 'wall'); s.dropStruct(w); b.stock = { wood: 300 }; s.known.get(r.pid).raid = 0; b.job = null; let took = 0; for (let i = 0; i < 200 && s.players.some(q => Math.hypot(q.x - r.home.g[0] * 3, q.z - r.home.g[1] * 3) < 300); i++) s.placeRandom(s.players[0]); /* a bot never jumps over a river where somebody could see it */ for (; took < 400 && nextStep(s, r.home)?.s === undefined && nextStep(s, r.home); took++) run(s, 1); const st = nextStep(s, r.home); ok(!st || st.s, `not repaired after ${took} s, the owner is ${Math.round(Math.hypot(b.x - r.home.g[0] * 3, b.z - r.home.g[1] * 3))} m away`);
-  const s2 = new Sim(JSON.parse(JSON.stringify(s.save())), { animals: false }); eq(homes(s2), homes(s), 'after loading:'); ok(cleanHome({ g: [-240, 30], w: 2, d: 1, y: 5, door: 0, win: -1, m: 0 }), 'a house far out in the desert is lost on loading'); ok([...s2.actors.values()].some(q => q.bot && q.pid === r.pid), 'owner did not come back'); return `${l.length} houses, ${done.length} finished after 7 minutes; ${s.w.structs.size} pieces`;
-});
-await test('blowing up a bot house makes its owner angry, nobody else', () => {
-  const s = new Sim(null, { animals: false }), a = join(s, 'Ann'), r = [...s.known.values()].find(q => q.bot && q.home), d = doorOf(s, r.home), o = [...s.actors.values()].find(q => q.pid === r.pid); a.p.inv[1] = D.makeSlot('dynamite', 2); s.blast({ id: 1, by: a.p, x: d.x, y: d.y + 1, z: d.z, s: d.s }); eq(o.enemy?.id, a.p.id); eq([...s.actors.values()].filter(q => q.bot && q.enemy).length, 1); ok(!s.w.structs.has(d.s) || d.m, 'wooden door stands'); ok(s.known.get(r.pid).raid > s.now, 'no pause');
-});
-const intrude = (far, o = {}) => { // Ann stands in the house of a bot, whose owner is so many metres away
-  const s = new Sim(null, { animals: false }), a = join(s, 'Ann'), r = [...s.known.values()].find(q => q.bot && q.home), h = r.home, b = [...s.actors.values()].find(q => q.pid === r.pid), cx = (h.g[0] + h.w / 2) * 3, cz = (h.g[1] + h.d / 2) * 3;
-  for (const q of [...s.actors.values()]) if (q.bot && q !== b) s.actors.delete(q.id); a.p.fresh = -99; a.p.x = (h.g[0] + .5) * 3; a.p.z = (h.g[1] + .5) * 3; a.p.y = h.y; b.weapon = b.inv[0] = D.makeSlot(o.weapon ?? 'spear'); if (b.weapon.a !== undefined) b.weapon.a = 1; b.brave = 1; b.job = null; b.snack = 0;
-  let best = null; for (let i = 0; i < 64; i++) { const t = (o.turn ?? 0) + i * .7, x = cx + Math.cos(t) * far, z = cz + Math.sin(t) * far; if (s.w.h(x, z) > 1 && !s.w.blocked(x, z, 1) && !s.w.nodesNear(x, z, 1).length) { best = [x, z]; break; } } ok(best, 'no place'); put(s, b, ...best); return { s, a, b, h, r };
-};
-await test('a bot drives a stranger out of its house when it is near, from any side of it', () => {
-  let n = 0, hurt = 0, secs = 0; const N = 24;
-  for (let k = 0; k < N; k++) { const q = intrude(7 + k % 4 * 5, { turn: k * .8, weapon: ['spear', 'knife', 'bow', 'pistol'][k % 4] }); run(q.s, 1); if (q.b.enemy === q.a.p) n++; let t = 1; for (; t < 30 && q.a.p.hp >= 100; t++) { q.a.p.moveAt = q.s.now; run(q.s, 1); } if (q.a.p.hp < 100) { hurt++; secs += t; } if (k === 0) ok(/out of this house/.test(q.a.last('toast')?.text), 'no warning'); }
-  eq(n, N, 'noticed'); ok(hurt >= N * .8, `only ${hurt} of ${N} got to the stranger`); return `${hurt} of ${N} struck, after ${(secs / hurt).toFixed(1)} s`;
-});
-await test('a bot far from its house does not notice; it lets go of whoever leaves without hurting it', () => {
-  const f = intrude(45); for (let i = 0; i < 10; i++) { f.b.job = { k: 'go', x: f.b.x, z: f.b.z, near: 0, till: 1e9 }; run(f.s, .5); } eq(f.b.enemy?.id, undefined, 'noticed from afar'); eq(f.a.p.hp, 100);
-  const q = intrude(8); run(q.s, 1); eq(q.b.enemy?.id, q.a.p.id); const c = [(q.h.g[0] + .5) * 3, (q.h.g[1] + .5) * 3]; let out; for (let i = 0; i < 64 && !out; i++) { const x = c[0] + Math.cos(i * .7) * 36, z = c[1] + Math.sin(i * .7) * 36; if (q.s.w.h(x, z) > 1) out = [x, z]; } put(q.s, q.a.p, ...out); run(q.s, 1); eq(q.b.enemy?.id, undefined, 'still angry');
-  const w = intrude(8), [x, z] = [(w.h.g[0] - 2) * 3, w.h.g[1] * 3]; put(w.s, w.a.p, x, z); run(w.s, 8); eq(w.b.enemy?.id, undefined, 'angry at somebody outside'); eq(w.a.p.hp, 100);
+await test('bots have no houses; the houses of bots in an old save are gone', () => {
+  const s = new Sim(null, { animals: false }); join(s, 'Ann'); run(s, 20); eq([...s.w.structs.values()].filter(q => q.o).length, 0, 'structures with an owner:');
+  const j = JSON.parse(JSON.stringify(s.save())), pid = 777, [x, z] = flat(s.w), y = s.w.h(x, z), g = [Math.floor(x / D.CELL), Math.floor(z / D.CELL), 0, 0];
+  j.players.push({ pid, key: 'bot-key-777', name: 'Koda', bot: true, home: { g: g.slice(0, 2), w: 2, d: 1, y, door: 0, win: -1, m: 0 }, on: j.at });
+  j.structs.push({ s: 9001, k: 'foundation', o: pid, m: 0, hp: 100, y, g }, { s: 9002, k: 'chest', o: pid, m: 0, hp: 100, y, x, z, r: 0, inv: [{ id: 'wood', n: 50 }] });
+  const n = new Sim(j, { animals: false }); eq([n.w.structs.has(9001), n.w.structs.has(9002), n.known.has(pid)], [false, false, false]);
+  const b = [...n.actors.values()].filter(q => q.bot); ok(b.length > 10, 'bots ' + b.length); ok(new Set(b.map(q => q.tier)).size >= 3, 'all alike'); ok(b.every(q => q.inv.slice(6).some(Boolean)), 'empty pockets');
 });
 await test('the same spot is offered by aiming and accepted by the host', () => {
   const s = new Sim(null, quiet), a = join(s, 'Ann'); hut(s, a); const f = [...s.w.structs.values()][0]; s.dropStruct(f); build(s, a, 'foundation', f.g); build(s, a, 'foundation', [f.g[0] + 1, f.g[1], 0, 0]);
@@ -233,13 +211,15 @@ await test('every animal lives, birds and fish included', () => {
   const s = new Sim(null, { bots: false }); join(s, 'Ann'); run(s, 60); const k = {}; for (const a of s.animals.values()) { k[a.k] = (k[a.k] || 0) + 1; ok([a.x, a.y, a.z].every(Number.isFinite), a.k + ' NaN'); const g = s.w.h(a.x, a.z); ok(!D.ANIMALS[a.k].swim || (g < -.2 && a.y < 0), a.k + ' on land ' + g); ok(a.y > g - .6, a.k + ' under ground'); }
   for (const [n, d] of Object.entries(D.ANIMALS)) eq(k[n], d.n, n); return JSON.stringify(k);
 });
-await test('bots leave everybody alone until they are hurt, then fight back', () => {
-  const s = new Sim(null, { animals: false }), a = join(s, 'Ann'), [x, z] = flat(s.w), bots = [...s.actors.values()].filter(q => q.bot); put(s, a.p, x, z);
-  bots.forEach((b, i) => put(s, b, x + Math.cos(i) * (3 + i * .4), z + Math.sin(i) * (3 + i * .4)));
-  for (let i = 0; i < 90; i++) { a.p.moveAt = s.now; run(s, 1); if (i % 15 === 0) bots.forEach((b, i) => put(s, b, a.p.x + Math.cos(i) * 5, a.p.z + Math.sin(i) * 5)); }
-  eq(a.p.hp, 100); eq([...s.actors.values()].filter(q => q.enemy).length, 0, 'bots with an enemy'); eq(bots.reduce((t, b) => t + b.deaths, 0), 0, 'dead bots');
-  const b = bots[0]; put(s, b, a.p.x + 3, a.p.z); b.brave = 1; b.inv[0] = b.weapon = D.makeSlot('spear'); s.hurt(b, 10, a.p, 'Rock'); eq(b.enemy?.id, a.p.id);
-  for (let i = 0; i < 12; i++) { run(s, 1); b.enemyAt = s.now; } ok(a.p.hp < 100, 'the bot did not fight back'); eq(bots.slice(1).filter(q => q.enemy === a.p).length, 0, 'other bots joined in');
+await test('bots attack a player they see: two at a time, and not one who has just come', () => {
+  const s = new Sim(null, { animals: false }), a = join(s, 'Ann'), [x, z] = flat(s.w), bots = [...s.actors.values()].filter(q => q.bot).slice(0, 5);
+  for (const q of [...s.actors.values()]) if (q.bot && !bots.includes(q)) s.actors.delete(q.id);
+  put(s, a.p, x, z); a.p.fresh = s.now;
+  const ring = () => bots.forEach((b, i) => { put(s, b, x + Math.cos(i * 1.2566) * 9, z + Math.sin(i * 1.2566) * 9); b.yaw = Math.atan2(b.x - x, b.z - z); b.enemy = null; b.job = null; b.lookAt = 0; });
+  ring(); for (let i = 0; i < 3; i++) { a.p.moveAt = s.now; run(s, 1); } eq(bots.filter(b => b.enemy === a.p).length, 0, 'went for a newcomer:');
+  a.p.fresh = -99; ring(); run(s, 1.5); eq(bots.filter(b => b.enemy === a.p).length, 2, 'after her:');
+  let t = 0; for (; t < 25 && a.p.hp >= 100; t++) { a.p.moveAt = s.now; run(s, 1); } ok(a.p.hp < 100, 'nobody struck');
+  return `struck after ${t} s`;
 });
 await test('barrels break and spill one or two things, which wait on the ground until E picks them up', () => {
   const seen = new Set(); let blows = 0;

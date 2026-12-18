@@ -138,7 +138,7 @@ Loyiha papkasidagi `dev-key.txt` faylida maxfiy kalit bor (u GitHub'ga yuklanmay
 - Dinamit: 40 porox, 2 po'lat, 3 arqon, ish stoli (workbench) yonida yasaladi.
 - Qulfsiz eshik va sandiqni hamma ocha oladi. Qulflisini faqat egasi va qabilasi ochadi. Ichkaridan eshik doim ochiladi.
 - Uy ichidagi va qulflangan sandiqni buzib bo'lmaydi. Tashqaridagi qulfsiz sandiqni bolta yoki cho'kich bilan buzsa bo'ladi.
-- Botlar ham uy quradi (ko'pi bilan 12 ta), eshigini qulflaydi va buzilgan joyini tuzatadi. Uyini portlatsang, egasi senga hujum qiladi. Uyiga kirsang va egasi 30 metrdan yaqin bo'lsa, seni haydab chiqaradi; uydan uzoqlashsang, qo'yib yuboradi. Boshqa paytda bot o'zi birinchi bo'lib urmaydi.
+- Botlarning uyi yo'q. Har bir bot tasodifiy narsalar bilan tug'iladi: tasodifiy qurol, zirhining bir qismi va cho'ntagida yog'och, tosh, ovqat, arqon, temir, o'q va boshqalar. Seni ko'rsa (30 metrgacha, oldida bo'lsang yoki 6 metrdan yaqin bo'lsang, oramizda devor bo'lmasa) hujum qiladi. Bitta o'yinchiga bir vaqtda ko'pi bilan 2 ta bot hujum qiladi, yangi tug'ilgan o'yinchiga esa birinchi 15 soniya tegmaydi. O'ldirsang, cho'ntagidagi hamma narsa va ba'zan quroli yoki zirhi tushadi. Eski saqlangan dunyolardagi bot uylari o'chib ketadi.
 - O'yindan chiqsang, personajing 1 daqiqa yerda yotadi va uni o'ldirib narsalarini olish mumkin. Keyin yo'qoladi. Qaytsang, o'sha joyda turasan.
 
 ## O'yinni o'zgartirish

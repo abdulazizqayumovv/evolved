@@ -391,7 +391,7 @@ export const ANIMALS = {
 export const ANIMAL_BY_NUM = Object.fromEntries(Object.entries(ANIMALS).map(([k, a]) => [a.num, k]));
 
 // ---------------------------------------------------------------- bots
-// Bots only fight whoever hurt them first, or whoever they find inside their own house.
+// Bots have no houses. Each is born with random gear and attacks any player it catches sight of.
 // With the same weapon and armour a real player should win. Bots react late, swing slower,
 // miss often and aim badly. tests.html plays hundreds of duels to keep this true.
 export const BOT = {
@@ -400,7 +400,15 @@ export const BOT = {
   miss: .31,           // melee blows that go wide
   aim: .065,           // aiming error in radians (bow and guns)
   reload: 1.5,         // reload time compared with a player
-  guard: 30,           // metres from its house within which a bot notices a stranger inside, and chases them away
+  sight: 30,           // metres at which a bot spots a player in front of it (anywhere within 6 m), if nothing is in between
+  pack: 2,             // at most this many bots go after the same player
+  grace: 15,           // seconds after (re)spawning during which bots leave a player alone
+  odds: [.24, .3, .24, .15, .07], // chance of each tier of BOT_TIERS at birth
+  wear: .55,           // chance of each piece of its tier's armour
+  pockets: [           // [item, least, most, chance, from tier]: what it carries and drops
+    ['wood', 10, 45, .8], ['stone', 8, 30, .7], ['cooked_boar', 1, 3, .45], ['cooked_chicken', 1, 2, .35], ['rope', 1, 3, .4], ['leather', 2, 6, .35],
+    ['feather', 3, 10, .3], ['scrap', 3, 14, .45], ['sulfur', 4, 12, .2, 1], ['arrow', 4, 12, .4, 2], ['iron_bar', 2, 8, .35, 2],
+    ['gear', 1, 2, .15, 2], ['bullet', 2, 6, .3, 3], ['gunpowder', 3, 10, .25, 3], ['cartridge', 2, 5, .15, 4]],
 };
 export const BOT_TIERS = [
   { w: ['rock', 'spear'], eq: [] },

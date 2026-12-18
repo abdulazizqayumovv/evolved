@@ -3,7 +3,6 @@
 import * as D from '../shared/defs.js';
 import { World, SEED, rayBody } from '../shared/world.js';
 import { updateBot, newBot, botLoot } from './bots.js';
-import { cleanHome, firstHomes, homes } from './homes.js';
 import { spawnAnimals, updateAnimal, newAnimal } from './animals.js';
 import { moveOld } from './move.js';
 import { STATION } from '../shared/island.js';
@@ -32,7 +31,6 @@ export class Sim {
     if (this.opt.machines !== false) this.machines(); // tests may leave them out
     if (this.opt.animals) spawnAnimals(this);
     this.balanceBots(true);
-    if (this.opt.bots && this.opt.homes !== false && !homes(this)) firstHomes(this); // an island without any starts with a few bot houses
   }
   id() { do this.nextId = this.nextId % 65000 + 1; while (this.actors.has(this.nextId) || this.animals.has(this.nextId) || this.bags.has(this.nextId) || this.bombs.has(this.nextId) || this.boats.has(this.nextId)); return this.nextId; }
   wall() { return Date.now(); }
@@ -176,7 +174,7 @@ export class Sim {
     for (let i = bots.length; i < want; i++) newBot(this, first);
     if (bots.length > want) { // send home the ones nobody is looking at
       const far = b => Math.min(...this.players.map(p => Math.hypot(p.x - b.x, p.z - b.z)), 1e9);
-      const house = b => b.pid ? 1 : 0; bots.sort((a, b) => house(a) - house(b) || far(b) - far(a)); // owners of houses stay longest
+      bots.sort((a, b) => far(b) - far(a));
       for (const b of bots.slice(0, bots.length - want)) { this.actors.delete(b.id); this.all({ t: 'gone', id: b.id }); }
     }
     if (!first) this.roster();
@@ -526,8 +524,6 @@ export class Sim {
     if (main) { owners.add(main.o); this.harm(main, B.wall); }
     for (const s of side) { owners.add(s.o); this.harm(s, B.wall * B.side); }
     for (const b of [...this.boats.values()]) { const d = Math.max(0, this.w.aside(b, x, z)); if (d < 4 && Math.abs(y) < 3) this.hitBoat(b, 300 * (1 - d / 4), c.by); }
-    for (const o of owners) { const r = this.known.get(o); if (r?.bot) r.raid = this.now + 150; }
-    for (const a of this.actors.values()) if (a.bot && a.hp > 0 && owners.has(a.pid) && a !== c.by) { a.enemy = c.by; a.enemyAt = this.now; } // blowing up a house is an attack on its owner
     for (const [a, d] of reached) this.hurt(a, d, c.by, 'Dynamite');
   }
 
@@ -625,7 +621,7 @@ export class Sim {
       if (b.low.length && b.low.join() !== was) for (const p of this.players) if (b.auth.includes(p.pid)) this.toast(p, `Your toolbox needs ${b.low.map(k => ITEMS[k].name.toLowerCase()).join(' and ')}. The base is falling apart`);
       this.contChanged('s', b.s);
     }
-    for (const s of [...this.w.structs.values()]) if (s.g && this.w.structs.has(s.s) && !this.known.get(s.o)?.bot) { // bots look after their houses themselves
+    for (const s of [...this.w.structs.values()]) if (s.g && this.w.structs.has(s.s)) {
       if (s.free > 0) { s.free -= secs; continue; }
       const b = this.w.boxAt(s.x, s.z); if (b && !b.low.includes(D.TIER_ITEM[s.m])) continue;
       s.hp -= STRUCTS[s.k].hp[s.m] * day / T.days[s.m]; if (s.hp <= 0) this.dropStruct(s); else this.around(s.x, s.z, { t: 'sthp', s: s.s, hp: Math.round(s.hp) }, 60);
@@ -732,13 +728,14 @@ export class Sim {
       s = moveOld(this, s, s.v < 9 ? w.grown : (x, z) => off.has(Math.floor(x / C) + ',' + Math.floor(z / C)) || (w.grown(x, z) && w.blocked(x, z, .5)));
     }
     this.nextPid = int(s.nextPid, 1, 1e9); this.nextSid = int(s.nextSid, 1, 1e9); this.nextTribe = int(s.nextTribe, 1, 1e9);
-    for (const r of s.players ?? []) if (r && Number.isInteger(r.pid) && typeof r.key === 'string') this.known.set(r.pid, { ...r, name: cleanName(r.name), look: D.cleanLook(r.look), home: r.bot ? cleanHome(r.home) : undefined, raid: 0 });
+    const bots = new Set((s.players ?? []).filter(r => r?.bot).map(r => r.pid)); // bots used to own houses: those are gone, and so are their records
+    for (const r of s.players ?? []) if (r && Number.isInteger(r.pid) && typeof r.key === 'string' && !r.bot) this.known.set(r.pid, { ...r, name: cleanName(r.name), look: D.cleanLook(r.look), home: undefined });
     for (const t of s.tribes ?? []) if (t && Number.isInteger(t.id) && Array.isArray(t.who) && t.who.length) this.tribes.set(t.id, { id: t.id, name: cleanName(t.name), boss: t.boss | 0, who: t.who.map(i => i | 0) });
     const now = this.wall();
     for (const q of s.structs ?? []) {
-      const d = own(STRUCTS, q?.k) && STRUCTS[q.k]; if (!d || !Number.isInteger(q.s) || !Number.isFinite(q.y)) continue;
+      const d = own(STRUCTS, q?.k) && STRUCTS[q.k]; if (!d || !Number.isInteger(q.s) || !Number.isFinite(q.y) || bots.has(q.o)) continue;
       if (now - num(this.known.get(q.o)?.on, now) > D.DECAY_MS) continue;
-      const m = int(q.m, 0, d.hp.length - 1), o = { s: q.s, k: q.k, o: q.o | 0, m, hp: Math.max(1, Math.min(d.hp[m], num(q.hp, 1))), y: q.y, open: !!q.open && !this.known.get(q.o)?.bot };
+      const m = int(q.m, 0, d.hp.length - 1), o = { s: q.s, k: q.k, o: q.o | 0, m, hp: Math.max(1, Math.min(d.hp[m], num(q.hp, 1))), y: q.y, open: !!q.open };
       if (d.place) { if (![q.x, q.z].every(Number.isFinite)) continue; Object.assign(o, { x: q.x, z: q.z, r: num(q.r) }); }
       else if (Array.isArray(q.g) && q.g.length === 4 && q.g.every(Number.isInteger)) o.g = q.g; else continue;
       if (d.slots) o.inv = D.cleanInv(q.inv, d.slots); if (q.k === 'collector') o.lv = Math.max(0, Math.min(100, num(q.n)));
