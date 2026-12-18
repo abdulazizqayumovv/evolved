@@ -119,3 +119,5 @@ kbd{display:inline-block;font:700 14px/1.5 Rubik,sans-serif;background:#f3fbf7;c
 @media(max-height:620px){#board{display:none}#mini,#mini canvas{height:130px;width:130px}#corner{width:130px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 #log .sys{color:#ffd27a;font-style:italic}
+#scope{position:fixed;inset:0;pointer-events:none;--r:min(46vh,46vw);background:radial-gradient(circle at 50% 50%,#0000 0 calc(var(--r) - 3px),#000e calc(var(--r) - 1px),#000 var(--r))}#scope::before,#scope::after{content:"";position:absolute;left:50%;top:50%;translate:-50% -50%;background:#000d}#scope::before{width:calc(var(--r) * 2);height:1.5px}#scope::after{height:calc(var(--r) * 2);width:1.5px}#scope b{position:absolute;left:50%;top:calc(50% + var(--r) - 40px);translate:-50% 0;font:700 15px Rubik,sans-serif;color:#dfe8df;text-shadow:0 1px 2px #000}body:not(.scoped) #scope{display:none}.scoped #cross{display:none}
+.slot u{position:absolute;left:4px;top:3px;font:700 11px Rubik,sans-serif;text-decoration:none;color:#9fe0ff;text-shadow:0 1px 2px #000}

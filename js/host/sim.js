@@ -278,7 +278,7 @@ export class Sim {
   }
   attack(p, yaw, pitch, time = this.now, charge = 1) {
     const it = this.def(p), slot = this.held(p);
-    if (p.hp <= 0 || this.now < p.cd - .06 || p.eat || it.plan) return false; // the hammer swings, and what it hits goes up a tier; the plan only builds
+    if (p.hp <= 0 || this.now < p.cd - (it.auto ? it.cd * .9 : .06) || p.eat || it.plan) return false; // the hammer swings, and what it hits goes up a tier; the plan only builds
     const cp = Math.cos(pitch), dx = -Math.sin(yaw) * cp, dy = Math.sin(pitch), dz = -Math.cos(yaw) * cp, oy = p.y + D.eye(p);
     p.yaw = yaw; p.pitch = pitch;
     if (it.kind === 'bow') {
@@ -292,7 +292,7 @@ export class Sim {
     }
     if (it.kind === 'gun') {
       if (!slot.a || p.reload) { this.reload(p); return false; }
-      slot.a--; p.cd = this.now + it.cd; this.wear(p); this.sendInv(p);
+      slot.a--; p.cd = (it.auto ? Math.max(p.cd, this.now) : this.now) + it.cd; this.wear(p); this.sendInv(p); /* held down, an automatic keeps to its own pace however the shots arrive */
       const rx = (this.rand() + this.rand() - 1) * it.spread, ry = (this.rand() + this.rand() - 1) * it.spread;
       const c2 = Math.cos(pitch + ry), sx = -Math.sin(yaw + rx) * c2, sy = Math.sin(pitch + ry), sz = -Math.cos(yaw + rx) * c2;
       const wall = this.w.ray(p.x, oy, p.z, sx, sy, sz, it.range), far = wall ? wall.d : it.range;
@@ -796,6 +796,13 @@ const OPS = {
   },
   sw(p) { if (this.now - (p.swAt ?? 0) > .25) { p.swAt = this.now; this.around(p.x, p.z, { t: 'swing', id: p.id }, 60); } },
   reload(p) { this.reload(p); },
+  scope(p, m) { // a scope from the bag onto a rifle: the one in the hand, else the first without one
+    const i = m.i, s = Number.isInteger(i) && i >= 0 && i < p.inv.length ? p.inv[i] : null, sc = s && ITEMS[s.id].sc; if (!sc) return;
+    const fits = q => q && ITEMS[q.id].rail; let g = fits(p.inv[p.sel]) ? p.sel : p.inv.findIndex(q => fits(q) && !q.sc); if (g < 0) g = p.inv.findIndex(fits);
+    if (g < 0) return this.toast(p, 'You have no rifle a scope fits on'); const gun = p.inv[g], old = gun.sc; if (old === sc) return this.toast(p, `That ${ITEMS[gun.id].name.toLowerCase()} has this scope already`);
+    p.inv[i] = null; gun.sc = sc; if (old) D.give(p.inv, D.makeSlot('scope' + old)); this.sendInv(p); this.toast(p, `${ITEMS[s.id].name} on the ${ITEMS[gun.id].name.toLowerCase()}`);
+  },
+  unscope(p, m) { const g = m.g, gun = Number.isInteger(g) && g >= 0 && g < p.inv.length ? p.inv[g] : null; if (!gun?.sc) return; if (!p.inv.includes(null)) return this.toast(p, 'No room in your bag for the scope'); D.give(p.inv, D.makeSlot('scope' + gun.sc)); delete gun.sc; this.sendInv(p); },
   eat(p, m) {
     if (m.bag) { const s = Number.isInteger(m.s) && p.inv[m.s]; if (!s || ITEMS[s.id]?.kind !== 'food' || p.eat || p.hp <= 0) return; p.eatFrom = m.s; p.eat = this.now + 1.1; return; } // a double click in the inventory: eaten from where it lies, just as slowly
     if (Number.isInteger(m.s) && m.s >= 0 && m.s < D.HOTBAR) p.sel = m.s;

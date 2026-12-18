@@ -1,6 +1,6 @@
 // Every number that shapes the game lives here. Host and client both read it.
 
-export const PROTOCOL = 12;          // bump when messages or saves change shape
+export const PROTOCOL = 13;          // bump when messages or saves change shape
 export const ISLAND = 6;            // saves from before this version stood on an island of another shape
 export const TICK = 20;             // host simulation steps per second
 export const SNAP_EVERY = 2;        // send positions every N ticks (10 per second) to other computers; the own screen gets every tick
@@ -99,11 +99,20 @@ add('bow', 'Wooden bow', { kind: 'bow', dmg: 17, cd: .55, draw: .8, speed: 52, a
 add('pistol', 'Flintlock pistol', { kind: 'gun', dmg: 25, cd: .5, reload: 2.4, spread: .03, range: 60, ammo: 'bullet', sd: [0, 0], dur: 120, weapon: true });
 add('musket', 'Musket', { kind: 'gun', dmg: 40, cd: .5, reload: 3.8, spread: .005, range: 150, ammo: 'bullet', sd: [0, 0], dur: 100, zoom: true, weapon: true, long: true });
 // rifles: a magazine (mag shots before reloading), learnt first at a workbench with scrap (UNLOCK)
-add('repeater', 'Lever-action rifle', { kind: 'gun', dmg: 30, cd: .6, reload: 3.6, mag: 7, spread: .012, range: 110, ammo: 'cartridge', sd: [0, 0], dur: 220, zoom: true, weapon: true, long: true, kick: .04 });
-add('rifle', 'Bolt-action rifle', { kind: 'gun', dmg: 48, cd: 1.25, reload: 3.2, mag: 5, spread: .002, range: 220, ammo: 'cartridge', sd: [0, 0], dur: 180, zoom: true, weapon: true, long: true, kick: .06, scope: true });
+add('repeater', 'Lever-action rifle', { kind: 'gun', dmg: 30, cd: .6, reload: 3.6, mag: 7, spread: .012, range: 110, ammo: 'cartridge', sd: [0, 0], dur: 220, zoom: true, weapon: true, long: true, kick: .04, rail: true });
+add('rifle', 'Bolt-action rifle', { kind: 'gun', dmg: 48, cd: 1.25, reload: 3.2, mag: 5, spread: .002, range: 220, ammo: 'cartridge', sd: [0, 0], dur: 180, zoom: true, weapon: true, long: true, kick: .06, optic: 4 });
+add('carbine', 'Semi-auto carbine', { kind: 'gun', dmg: 27, cd: .28, reload: 2.8, mag: 12, spread: .009, range: 130, ammo: 'cartridge', sd: [0, 0], dur: 260, zoom: true, weapon: true, long: true, kick: .028, rail: true });
+add('assault', 'Assault rifle', { kind: 'gun', dmg: 21, cd: .11, reload: 3, mag: 25, spread: .02, range: 120, ammo: 'cartridge', sd: [0, 0], dur: 450, zoom: true, weapon: true, long: true, kick: .013, auto: true, rail: true }); // keeps firing while the button is held
+add('sniper', 'Sniper rifle', { kind: 'gun', dmg: 85, cd: 1.9, reload: 3.8, mag: 4, spread: .0005, range: 400, ammo: 'cartridge', sd: [0, 0], dur: 150, zoom: true, weapon: true, long: true, kick: .1, optic: [2, 6] }); // its own scope: the mouse wheel turns it from 2x to 6x
+// optic: how many times closer things look through it (a range: the wheel sets it). rail: a 2x or 3x scope can be put on it
 add('arrow', 'Arrow', { kind: 'ammo', stack: 100 });
 add('bullet', 'Musket ball', { kind: 'ammo', stack: 100 });
 add('cartridge', 'Rifle cartridge', { kind: 'ammo', stack: 100 });
+add('scope2', '2x scope', { kind: 'res', stack: 1, sc: 2 }); // goes onto a rifle: double-click it in the bag
+add('scope3', '3x scope', { kind: 'res', stack: 1, sc: 3 });
+export const RIFLES = ['repeater', 'rifle', 'carbine', 'assault', 'sniper'];
+// how many times closer things look when aiming: a scope on the rail, the gun's own optic, or plain sights. lvl: where the wheel has turned a zoom scope
+export const opticOf = (s, lvl = 2) => { const d = it[s?.id]; if (d?.kind !== 'gun') return 1; if (Array.isArray(d.optic)) return Math.max(d.optic[0], Math.min(d.optic[1], lvl)); return d.optic ?? (d.rail && s.sc ? s.sc : d.long ? 1.35 : 1.2); };
 
 // heal: health, fill: hunger, water: thirst. Raw meat hurts, raw fish and eggs do not; cooking makes everything better.
 const food = (id, name, look, raw, cooked) => {
@@ -186,7 +195,7 @@ export const ITEM_IDS = Object.keys(it);                       // index in this 
 export const ITEM_NUM = Object.fromEntries(ITEM_IDS.map((k, i) => [k, i + 1])); // 0 = empty hand
 // Things that must be learnt before they can be made: scrap paid once at a workbench, kept for good, also after death.
 // by: learnt together with any of these instead
-export const UNLOCK = { repeater: { scrap: 120 }, rifle: { scrap: 250 }, cartridge: { by: ['repeater', 'rifle'] } };
+export const UNLOCK = { repeater: { scrap: 120 }, rifle: { scrap: 250 }, carbine: { scrap: 300 }, assault: { scrap: 450 }, sniper: { scrap: 600 }, cartridge: { by: ['repeater', 'rifle', 'carbine', 'assault', 'sniper'] }, scope2: { by: ['repeater', 'rifle', 'carbine', 'assault', 'sniper'] }, scope3: { by: ['repeater', 'rifle', 'carbine', 'assault', 'sniper'] } };
 export const knows = (learnt, id) => { const u = UNLOCK[id]; return !u || (u.by ? u.by.some(k => learnt?.includes(k)) : !!learnt?.includes(id)); };
 export const cleanLearnt = l => Array.isArray(l) ? [...new Set(l.filter(k => typeof k === 'string' && UNLOCK[k]?.scrap))] : [];
 export const magOf = id => it[id]?.mag ?? 1;
@@ -216,6 +225,11 @@ export const RECIPES = [
   R('bullet', { iron_bar: 1, gunpowder: 4 }, 4, null, 'Weapons'),
   R('repeater', { wood: 50, steel_bar: 4, metal_pipe: 1, spring: 2, gear: 2 }, 1, 'workbench', 'Weapons'),
   R('rifle', { wood: 60, steel_bar: 8, metal_pipe: 2, spring: 2, gear: 4 }, 1, 'workbench', 'Weapons'),
+  R('carbine', { wood: 50, steel_bar: 10, metal_pipe: 2, spring: 3, gear: 3 }, 1, 'workbench', 'Weapons'),
+  R('assault', { wood: 20, steel_bar: 16, metal_pipe: 3, spring: 5, gear: 6, scrap: 40 }, 1, 'workbench', 'Weapons'),
+  R('sniper', { wood: 40, steel_bar: 18, metal_pipe: 4, spring: 3, gear: 6 }, 1, 'workbench', 'Weapons'),
+  R('scope2', { steel_bar: 2, metal_pipe: 1, scrap: 25 }, 1, 'workbench', 'Weapons'),
+  R('scope3', { steel_bar: 3, metal_pipe: 1, scrap: 50 }, 1, 'workbench', 'Weapons'),
   R('cartridge', { iron_bar: 1, gunpowder: 6, scrap: 1 }, 4, 'workbench', 'Weapons'),
   R('torch', { wood: 20, leaf: 8 }, 1, null, 'Base'),
   R('campfire', { wood: 50, stone: 20 }, 1, null, 'Base'),
@@ -432,6 +446,7 @@ export function cleanSlot(s) {
   const d = it[s.id], o = { id: s.id, n: Math.max(1, Math.min(d.stack, s.n | 0)) };
   if (d.dur) o.d = Math.max(1, Math.min(d.dur, s.d | 0 || d.dur));
   if (d.kind === 'gun') o.a = Math.max(0, Math.min(d.mag ?? 1, s.a | 0));
+  if (d.rail && (s.sc === 2 || s.sc === 3)) o.sc = s.sc; // a scope on it
   return o;
 }
 export const cleanInv = (a, n) => Array.from({ length: n }, (_, i) => cleanSlot(Array.isArray(a) ? a[i] : null));

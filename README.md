@@ -98,7 +98,15 @@ Cheklovlar:
 - **Yo'llar**: eski asfalt yo'llar orolni kesib o'tadi, daryodan ko'tarma ustidan o'tadi. Yo'l ustiga uy qurib bo'lmaydi.
 - **Tashlandiq yoqilg'i quyish shoxobchalari**: yo'l bo'yida 3 ta (2 tasi cho'lda), ichida qutilar va bochkalar bor.
 - **Yo'l bo'yida bochkalar ko'p**: yolg'iz, sochilib yoki uyum bo'lib turadi, ba'zilari yonboshlab yotadi, ba'zilari bir-birining ustida. Pastdagisi sinsa, ustidagisi ham yiqilib sinadi. Ko'p mashinalarning orqasida ham bochka bor. Atrofida karton qutilar, shishalar, siniq shisha, bankalar, shinalar, paketlar, gazetalar va kanistrlar yotadi: bular faqat ko'rinish uchun, olib bo'lmaydi.
-- **Miltiqlar**: Lever-action rifle (zarari 30, 7 o'q) va Bolt-action rifle (zarari 48, 5 o'q, optik nishon bilan). Avval workbench yonida scrap bilan bir marta o'rganasan (120 va 250 scrap), keyin o'lsang ham doim yasay olasan. Ikkalasi bir xil patron (Rifle cartridge) otadi, u ham miltiqni o'rganganda ochiladi.
+- **Miltiqlar** (hammasi bir xil patron, Rifle cartridge, otadi; avval workbench yonida scrap bilan bir marta o'rganasan, keyin o'lsang ham doim yasay olasan):
+  - Lever-action rifle: zarari 30, 7 o'q, 120 scrap.
+  - Bolt-action rifle: zarari 48, 5 o'q, o'zining 4x optikasi bor, 250 scrap.
+  - Semi-auto carbine: zarari 27, 12 o'q, tez otadi, 300 scrap.
+  - Assault rifle: zarari 21, 25 o'q, tugmani bosib tursang to'xtamay otadi (sekundiga ~9 ta), 450 scrap.
+  - Sniper rifle: zarari 85, 4 o'q, 400 m gacha uradi, o'zining optikasi sichqoncha g'ildiragi bilan 2x dan 6x gacha kattalashtiradi, 600 scrap.
+- **Optikalar**: 2x scope va 3x scope workbench'da yasaladi (birorta miltiqni o'rganganingda ochiladi). Sumkada optikani ikki marta bossang, qo'lingdagi (yoki birinchi bo'sh) miltiqqa o'rnatiladi; miltiqni ikki marta bossang, optika yechiladi. Optikali miltiq o'ng tugma bilan nishonga olinganda ekran qora doira ichida kattalashadi, burchakda necha marta kattalashgani yoziladi. Optika Lever-action, carbine va assault rifle'ga o'rnatiladi.
+- **O'qlash** (R): magazinli miltiqlarda chap qo'l eski magazinni chiqarib tashlaydi va yangisini soladi, keyin zatvor yoki zatvor dastasi tortiladi; lever-action'da o'qlar bittalab yon teshikdan solinadi; mushket va to'pponchada porox solinib, shompol bilan uriladi. Har bir harakatning o'z ovozi bor.
+- Otliq bo'lganda ham otish mumkin: o'zing mingan otning boshi nishonni to'smaydi.
 - **Sumka o'zgarishi**: biror narsa olsang, sarflasang, yesang yoki tashlasang, xarita ostida "+4 Wood" (yashil) yoki "-1 Catfish" (qizil) ko'rinadi.
 - **Yo'l belgilari va temir bochkalar** yo'l bo'yida turadi, qurol bo'lmagan har qanday narsa bilan sindiriladi. Temir bochkadan doim temir parchalari (Scrap metal), ba'zan tishli g'ildirak (Gears), prujina (Springs), temir quvur, temir yoki o'q chiqadi. Yo'l belgisidan temir quvur (Metal tube) va temir taxta (Metal sign) olinadi.
 - **Recycler** faqat yoqilg'i quyish shoxobchalarida turadi: har birida bittadan, tashqarida, garajning yon devoriga taqab qo'yilgan. Uni yasab bo'lmaydi. U hech kimniki emas: hamma ishlata oladi, lekin hech kim buza olmaydi va olib keta olmaydi. Ichiga qo'yilgan narsani boshqalar ham olishi mumkin. Yoqilg'isiz ishlaydi. Temir quvur 5 soniyada 3 scrap va 1 temirga, temir taxta 5 scrap ga aylanadi. Scrap keyinchalik o'yin puli bo'ladi.

@@ -321,7 +321,7 @@ await test('an iron axe fells a tree and an iron pickaxe breaks a rock in about 
   } return l.join(', ');
 });
 await test('weapons get nothing out of trees, rocks, barrels, crates and chests and do not harm them, but hurt the living', () => {
-  const arms = Object.values(D.ITEMS).filter(i => i.weapon).map(i => i.id); eq(arms, ['knife', 'machete', 'spear', 'iron_spear', 'bow', 'pistol', 'musket', 'repeater', 'rifle']);
+  const arms = Object.values(D.ITEMS).filter(i => i.weapon).map(i => i.id); eq(arms, ['knife', 'machete', 'spear', 'iron_spear', 'bow', 'pistol', 'musket', 'repeater', 'rifle', 'carbine', 'assault', 'sniper']);
   for (const id of arms) {
     const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'), gun = D.ITEMS[id].kind === 'gun'; put(s, b.p, 0, 0); a.p.inv.fill(null); a.p.inv[0] = D.makeSlot(id); a.p.inv[1] = D.makeSlot('arrow', 50); a.p.sel = 0; const all = () => JSON.stringify(a.p.inv.slice(1)), was = all();
     const hit = (to, h) => { for (let k = 0; k < 2; k++) { if (gun) a.p.inv[0].a = 1; const v = aimAt(a.p, to, h); a.send({ t: 'atk', y: v.y, p: v.p, c: 1 }); run(s, 1.2); a.p.inv[1] = D.makeSlot('arrow', 50); } };

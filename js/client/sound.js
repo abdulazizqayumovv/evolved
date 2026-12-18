@@ -67,6 +67,18 @@ const S = {
   pistol: v => { air(1 * v, .32, 'lowpass', [4200, 180]); tone(.6 * v, .16, 'sine', 170, 38); air(.4 * v, .7, 'lowpass', [700, 120], { low: true, at: .03 }); },
   repeater: v => { air(1.2 * v, .26, 'highpass', [2600, 900]); air(1 * v, .42, 'lowpass', [6000, 160]); tone(.7 * v, .14, 'sine', 190, 45); air(.6 * v, 1.1, 'lowpass', [900, 100], { low: true, at: .04 }); setTimeout(() => S.click?.(.5 * v), 330); }, // a sharp crack, then the lever
   rifle: v => { air(1.5 * v, .22, 'highpass', [3200, 1100]); air(1.2 * v, .5, 'lowpass', [7000, 140]); tone(.9 * v, .2, 'sine', 160, 32); air(.9 * v, 1.6, 'lowpass', [1000, 80], { low: true, at: .05 }); setTimeout(() => S.click?.(.45 * v), 650); }, // the loudest: a crack that rolls away, then the bolt
+  carbine: v => { air(1.25 * v, .24, 'highpass', [2900, 1000]); air(1.05 * v, .45, 'lowpass', [6500, 150]); tone(.75 * v, .16, 'sine', 175, 40); air(.7 * v, 1.2, 'lowpass', [900, 90], { low: true, at: .04 }); },
+  assault: v => { air(1.1 * v, .13, 'highpass', [3000, 1200]); air(1 * v, .24, 'lowpass', [6000, 170]); tone(.7 * v, .09, 'sine', 205, 50); air(.45 * v, .55, 'lowpass', [800, 100], { low: true, at: .03 }); }, // short, so a burst stays clear
+  sniper: v => { air(1.7 * v, .25, 'highpass', [3600, 1200]); air(1.45 * v, .6, 'lowpass', [7500, 120]); tone(1.1 * v, .26, 'sine', 140, 26); air(1.1 * v, 2.4, 'lowpass', [900, 60], { low: true, at: .06 }); air(.5 * v, 1.8, 'lowpass', [500, 60], { low: true, at: .55 }); setTimeout(() => S.bolt?.(.45 * v), 900); }, // the loudest crack, an echo off the hills, then the bolt
+  magout: v => { tone(.2 * v, .035, 'square', 900, 620); air(.4 * v, .045, 'bandpass', [2600, 1800], { q: 2 }); air(.32 * v, .09, 'bandpass', [1300, 700], { q: 1.4, at: .05 }); }, // the catch, and the magazine sliding out
+  magin: v => { air(.45 * v, .07, 'bandpass', [1700, 900], { q: 1.3 }); tone(.32 * v, .05, 'triangle', 520, 300, .05); air(.65 * v, .028, 'bandpass', [3700, 2500], { q: 2.6, at: .08 }); }, // in, and the click as it locks
+  rack: v => { for (const t of [0, .15]) { air(.6 * v, .04, 'bandpass', [3000, 1500], { q: 1.8, at: t }); tone(.24 * v, .05, 'triangle', t ? 650 : 480, 300, t); } }, // back and home again
+  bolt: v => { air(.3 * v, .03, 'bandpass', [3000, 2200], { q: 2.2 }); air(.35 * v, .1, 'bandpass', [2400, 1400], { q: 1.2, at: .05 }); air(.4 * v, .11, 'bandpass', [1600, 2600], { q: 1.2, at: .2 }); air(.55 * v, .03, 'bandpass', [3400, 2600], { q: 2.5, at: .33 }); tone(.2 * v, .04, 'triangle', 720, 500, .33); }, // up, back, forward, down
+  lever: v => { for (const t of [0, .13]) { air(.55 * v, .05, 'bandpass', [2700, 1400], { q: 1.6, at: t }); tone(.22 * v, .05, 'triangle', t ? 560 : 420, 280, t); } },
+  feed: v => { air(.28 * v, .04, 'bandpass', [2200, 3000], { q: 2 }); tone(.12 * v, .03, 'triangle', 1300, 900, .035); }, // a round pushed in through the gate
+  pour: v => air(.16 * v, .32, 'highpass', [3500, 5000], { am: 30, deep: .6 }), // powder down the barrel
+  rodout: v => air(.22 * v, .18, 'bandpass', [1400, 2300], { q: 1 }),
+  ram: v => { air(.35 * v, .08, 'bandpass', [900, 500], { q: 1.2, low: true }); tone(.25 * v, .06, 'sine', 180, 120, .05); },
   musket: v => { air(1.3 * v, .5, 'lowpass', [5200, 130]); tone(.9 * v, .28, 'sine', 125, 28); air(.8 * v, 1.3, 'lowpass', [800, 90], { low: true, at: .03 }); },
   boom: v => { air(1.6 * v, 1.4, 'lowpass', [3000, 60]); tone(1.2 * v, .9, 'sine', 95, 24); air(1.6 * v, 2.4, 'lowpass', [600, 50], { low: true, at: .04 }); crumbs(.5 * v, 18, .3, 1.5, 400, 2000, .04); },
   thunder: v => { const k = R(.5, 1); air(.5 * k * v, .5, 'bandpass', [1500, 300], { q: .6, low: true, am: 23, deep: .7 }); air(2.1 * v, 3.6, 'lowpass', [240, 130, 60], { low: true, at: .12, a: .25, am: 6.3, deep: .6 }); air(1.4 * v, 5, 'lowpass', [150, 70], { low: true, at: 1.2, a: .9, am: 3.1, deep: .7 }); tone(.5 * k * v, 1.6, 'sine', 58, 28, .1, .12); },
@@ -114,7 +126,7 @@ const S = {
   huff: v => { air(.75 * v, .5, 'lowpass', [260, 520, 240], { low: true, a: .18 }); air(.6 * v, .6, 'lowpass', [420, 200], { low: true, a: .12, at: .7 }); voice(.4 * v, .5, [58, 66, 50], THROAT.bear, { at: .7, a: .15, am: 21, deep: .8 }); },
   mark: v => tone(.16 * v, .06, 'sine', 1300, 900),
 };
-const FAR = { musket: 260, pistol: 260, repeater: 280, rifle: 320, boom: 260, bear: 80, boar: 60, crack: 70, rooster: 90, neigh: 90, hoof: 38, hoofwood: 48, hoofstone: 46, hoofsand: 30, metal: 60, shatter: 60, nicker: 26, snore: 24, huff: 22, cluck: 26 };
+const FAR = { musket: 260, pistol: 260, repeater: 280, rifle: 320, carbine: 290, assault: 290, sniper: 420, boom: 260, bear: 80, boar: 60, crack: 70, rooster: 90, neigh: 90, hoof: 38, hoofwood: 48, hoofstone: 46, hoofsand: 30, metal: 60, shatter: 60, nicker: 26, snore: 24, huff: 22, cluck: 26 };
 export function play(name, dist = 0) { if (!ctx || ctx.state !== 'running' || !S[name]) return; const v = Math.max(0, 1 - dist / (FAR[name] ?? 45)) ** 1.6; if (v > .01) S[name](v); }
 
 // ---------------------------------------------------------------- birds by day, crickets by night
