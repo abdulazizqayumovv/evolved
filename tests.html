@@ -286,7 +286,7 @@ await test('the far corner of the island fits in a snapshot', () => {
 });
 await test('knight armour: least damage, slightly slower', () => {
   const full = set => Object.fromEntries(D.SLOTS.map(sl => [sl, Object.values(D.ITEMS).filter(i => i.set === set && i.slot === sl).map(i => D.makeSlot(i.id))[0] ?? null]));
-  const pts = D.SETS.map(q => D.armorPts(full(q))); for (let i = 1; i < pts.length; i++) ok(pts[i] > pts[i - 1], pts.join()); const sl = D.slowOf(full('steel')); ok(sl < .95 && sl > .8, sl); eq(D.slowOf(full('iron')), 1); return pts.join(' / ') + '%, speed ' + Math.round(sl * 100) + '%';
+  const pts = D.SETS.map(q => D.armorPts(full(q))); for (let i = 1; i < pts.length; i++) ok(pts[i] > pts[i - 1], pts.join()); const sl = D.slowOf(full('brig')); ok(sl < .97 && sl > .9, sl); eq(D.cleanSlot({ id: 'steel_chest', n: 1, d: 999 }), { id: 'brig_chest', n: 1, d: 170 }, 'the old knight armour turns into the new'); eq(D.slowOf(full('iron')), 1); return pts.join(' / ') + '%, speed ' + Math.round(sl * 100) + '%';
 });
 await test('death drops a bag, respawn is somewhere else, tribe mates can hurt each other', () => {
   const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'), [x, z] = flat(s.w); put(s, a.p, x, z); put(s, b.p, x + 2, z); stock(b.p, { wood: 33 });
@@ -304,8 +304,8 @@ await test('cheating with position is refused', () => {
   for (const m of [{ t: 'mv', a: 'inv', i: -1, b: 'inv', j: 1e9 }, { t: 'mv', a: '__proto__', i: 0, b: 'eq', j: 'x' }, { t: 'constructor' }, { t: 'craft', id: 'nope' }, { t: 'build', c: { k: 'toString', y: 1 } }, { t: 'build', c: { k: 'wall', g: [0, 0, 99, 9], y: 1 } }, { t: 'atk' }, { t: 'use', k: 'n', id: 'a' }, { t: 'drop', a: 'inv', i: 'length' }]) a.send(m); run(s, .5);
 });
 await test('save and load keep the base, the chest and the player', () => {
-  const s = new Sim(null, quiet), a = join(s, 'Ann'), h = hut(s, a); a.p.inv[0] = D.makeSlot('chest'); a.send({ t: 'build', c: { k: 'chest', x: (h.gx + .5) * 3, y: h.f.y, z: (h.gz + .5) * 3 - .5, r: 0 } }); const c = [...s.w.structs.values()].at(-1); eq(c.k, 'chest', a.last('toast')?.text); D.give(c.inv, D.makeSlot('steel_bar', 7)); a.p.hp = 63; a.p.eq.head = D.makeSlot('steel_helmet'); a.send({ t: 'tribe', op: 'new', name: 'Wolves' });
-  const j = JSON.parse(JSON.stringify(s.save())), s2 = new Sim(j, quiet), b = join(s2, 'Ann'); eq(s2.w.structs.size, 8); eq(D.count([...s2.w.structs.values()].find(q => q.k === 'chest').inv, 'steel_bar'), 7); eq([b.p.hp, b.p.eq.head.id, b.p.pid], [63, 'steel_helmet', a.p.pid]); ok(Math.hypot(b.p.x - a.p.x, b.p.z - a.p.z) < .1, 'moved'); ok(b.p.tribe, 'tribe lost'); return Math.round(JSON.stringify(j).length / 1024) + ' KB';
+  const s = new Sim(null, quiet), a = join(s, 'Ann'), h = hut(s, a); a.p.inv[0] = D.makeSlot('chest'); a.send({ t: 'build', c: { k: 'chest', x: (h.gx + .5) * 3, y: h.f.y, z: (h.gz + .5) * 3 - .5, r: 0 } }); const c = [...s.w.structs.values()].at(-1); eq(c.k, 'chest', a.last('toast')?.text); D.give(c.inv, D.makeSlot('steel_bar', 7)); a.p.hp = 63; a.p.eq.head = D.makeSlot('brig_helmet'); a.send({ t: 'tribe', op: 'new', name: 'Wolves' });
+  const j = JSON.parse(JSON.stringify(s.save())), s2 = new Sim(j, quiet), b = join(s2, 'Ann'); eq(s2.w.structs.size, 8); eq(D.count([...s2.w.structs.values()].find(q => q.k === 'chest').inv, 'steel_bar'), 7); eq([b.p.hp, b.p.eq.head.id, b.p.pid], [63, 'brig_helmet', a.p.pid]); ok(Math.hypot(b.p.x - a.p.x, b.p.z - a.p.z) < .1, 'moved'); ok(b.p.tribe, 'tribe lost'); return Math.round(JSON.stringify(j).length / 1024) + ' KB';
 });
 await test('a world from an older island: the base moves with everything in it, its owner wakes up beside it', () => {
   for (const ver of [2, 3, 4, 5]) {

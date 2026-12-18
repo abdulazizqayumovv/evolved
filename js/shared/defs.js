@@ -1,6 +1,6 @@
 // Every number that shapes the game lives here. Host and client both read it.
 
-export const PROTOCOL = 13;          // bump when messages or saves change shape
+export const PROTOCOL = 14;          // bump when messages or saves change shape
 export const ISLAND = 6;            // saves from before this version stood on an island of another shape
 export const TICK = 20;             // host simulation steps per second
 export const SNAP_EVERY = 2;        // send positions every N ticks (10 per second) to other computers; the own screen gets every tick
@@ -140,7 +140,7 @@ const LIGHT = ['leaf', 'rope', 'feather', 'bone', 'leather'];
 export const isLight = id => !!it[id] && (it[id].kind === 'food' || it[id].kind === 'ammo' || LIGHT.includes(id));
 
 export const SLOTS = ['head', 'chest', 'legs', 'feet', 'hands'];
-export const SETS = ['leather', 'woodplate', 'chain', 'iron', 'steel'];
+export const SETS = ['leather', 'woodplate', 'chain', 'iron', 'brig'];
 const armor = (id, name, set, slot, pts, dur, slow = 0) => add(id, name, { kind: 'armor', set, slot, pts, dur, slow });
 armor('leather_shirt', 'Leather shirt', 'leather', 'chest', 4, 35);
 armor('leather_pants', 'Leather pants', 'leather', 'legs', 3, 35);
@@ -158,12 +158,13 @@ armor('iron_helmet', 'Iron helmet', 'iron', 'head', 7, 60);
 armor('iron_chest', 'Iron chestplate', 'iron', 'chest', 15, 100);
 armor('iron_legs', 'Iron leggings', 'iron', 'legs', 11, 60);
 armor('iron_boots', 'Iron boots', 'iron', 'feet', 7, 60);
-// Knight's armour: the best protection, but every piece slows you a little (12% for the full set).
-armor('steel_helmet', "Knight's helm", 'steel', 'head', 10, 110, .02);
-armor('steel_chest', "Knight's cuirass", 'steel', 'chest', 19, 160, .04);
-armor('steel_legs', "Knight's greaves", 'steel', 'legs', 14, 120, .03);
-armor('steel_boots', "Knight's sabatons", 'steel', 'feet', 8, 110, .02);
-armor('steel_gloves', "Knight's gauntlets", 'steel', 'hands', 6, 110, .01);
+// Iron-and-leather armour: small iron plates riveted onto thick leather. The best protection, and warm; the full set slows you 5%.
+armor('brig_helmet', 'Iron-leather helmet', 'brig', 'head', 10, 120);
+armor('brig_chest', 'Iron-leather coat', 'brig', 'chest', 20, 170, .02);
+armor('brig_legs', 'Iron-leather leggings', 'brig', 'legs', 15, 130, .02);
+armor('brig_boots', 'Iron-leather boots', 'brig', 'feet', 9, 110, .01);
+armor('brig_gloves', 'Iron-leather gloves', 'brig', 'hands', 6, 110);
+const OLD_IDS = { steel_helmet: 'brig_helmet', steel_chest: 'brig_chest', steel_legs: 'brig_legs', steel_boots: 'brig_boots', steel_gloves: 'brig_gloves' }; // the knight's armour that was
 
 add('campfire', 'Campfire', { kind: 'place', stack: 5 });
 add('chest', 'Chest', { kind: 'place', stack: 5 });
@@ -265,11 +266,11 @@ export const RECIPES = [
   R('iron_chest', { iron_bar: 20, leather: 4 }, 1, 'workbench', 'Clothing'),
   R('iron_legs', { iron_bar: 15, leather: 3 }, 1, 'workbench', 'Clothing'),
   R('iron_boots', { iron_bar: 8, leather: 2 }, 1, 'workbench', 'Clothing'),
-  R('steel_helmet', { steel_bar: 8, leather: 2 }, 1, 'workbench', 'Clothing'),
-  R('steel_chest', { steel_bar: 16, leather: 4 }, 1, 'workbench', 'Clothing'),
-  R('steel_legs', { steel_bar: 12, leather: 3 }, 1, 'workbench', 'Clothing'),
-  R('steel_boots', { steel_bar: 6, leather: 2 }, 1, 'workbench', 'Clothing'),
-  R('steel_gloves', { steel_bar: 5, leather: 1 }, 1, 'workbench', 'Clothing'),
+  R('brig_helmet', { leather: 6, iron_bar: 8, rope: 1 }, 1, 'workbench', 'Clothing'),
+  R('brig_chest', { leather: 14, iron_bar: 18, steel_bar: 4, rope: 2 }, 1, 'workbench', 'Clothing'),
+  R('brig_legs', { leather: 10, iron_bar: 12, steel_bar: 2, rope: 1 }, 1, 'workbench', 'Clothing'),
+  R('brig_boots', { leather: 6, iron_bar: 6 }, 1, 'workbench', 'Clothing'),
+  R('brig_gloves', { leather: 4, iron_bar: 4 }, 1, 'workbench', 'Clothing'),
 ];
 export const RECIPE_TABS = ['Tools', 'Weapons', 'Base', 'Clothing', 'Materials'];
 
@@ -309,7 +310,7 @@ export const CRATE = [
   ['iron_ore', 8, 16, 10], ['iron_bar', 3, 7, 8], ['leather', 4, 8, 8], ['rope', 3, 7, 8], ['charcoal', 8, 16, 7], ['arrow', 6, 12, 6], ['sulfur', 6, 14, 5], ['cooked_boar', 1, 2, 5],
   ['gunpowder', 5, 12, 2.5], ['bullet', 3, 8, 2], ['lock', 1, 1, 1.5], ['steel_bar', 1, 2, 1.2], ['iron_hatchet', 1, 1, .6], ['iron_pickaxe', 1, 1, .6], ['iron_spear', 1, 1, .5], ['code_lock', 1, 1, .5],
   ['scrap', 5, 12, 4], ['gear', 1, 3, 2.5], ['spring', 1, 3, 2.5], ['metal_pipe', 1, 2, 1.5], ['cartridge', 3, 6, .8],
-  ['pistol', 1, 1, .4], ['chain_chest', 1, 1, .4], ['iron_helmet', 1, 1, .35], ['iron_legs', 1, 1, .25], ['iron_chest', 1, 1, .2], ['dynamite', 1, 1, .2], ['steel_helmet', 1, 1, .08],
+  ['pistol', 1, 1, .4], ['chain_chest', 1, 1, .4], ['iron_helmet', 1, 1, .35], ['iron_legs', 1, 1, .25], ['iron_chest', 1, 1, .2], ['dynamite', 1, 1, .2], ['brig_helmet', 1, 1, .08],
 ];
 
 // An old metal barrel always holds scrap, sometimes one more thing; a road sign breaks into its tube and its plate
@@ -442,6 +443,7 @@ export function give(inv, slot) {
 }
 // Anything that arrives from disk or another computer goes through here.
 export function cleanSlot(s) {
+  if (s && OLD_IDS[s.id]) s = { ...s, id: OLD_IDS[s.id] };
   if (!s || typeof s !== 'object' || !Object.hasOwn(it, s.id)) return null;
   const d = it[s.id], o = { id: s.id, n: Math.max(1, Math.min(d.stack, s.n | 0)) };
   if (d.dur) o.d = Math.max(1, Math.min(d.dur, s.d | 0 || d.dur));

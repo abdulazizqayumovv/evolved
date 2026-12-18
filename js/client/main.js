@@ -45,12 +45,12 @@ function faces() {
 for (const b of document.querySelectorAll('#look [data-i]')) b.onclick = () => choose(+b.dataset.i, face[b.dataset.i] + +b.dataset.d);
 $('dice').onclick = () => { face = D.randomLook(); faces(); };
 
-// your character and a knight standing on the shore behind the menu
+// your character and a warrior in iron-and-leather armour standing on the shore behind the menu
 let actors = [];
 function stage() {
   let best = null, bs = -1e9; for (let a = 0; a < 6.28; a += .05) for (let r = D.WORLD * .25; r < D.WORLD * .48; r += 6) { const x = Math.cos(a) * r, z = Math.sin(a) * r, h = world.h(x, z); if (h < 1.2 || h > 2.4 || world.slope(x, z) > .2 || world.blocked(x, z, 4)) continue; const ux = -Math.cos(a), uz = -Math.sin(a); let sc = 0; for (let k = 20; k < 120; k += 10) sc += Math.min(30, world.h(x + ux * k, z + uz * k)) * .6; for (let k = 2; k < 14; k += 2) sc -= Math.abs(world.h(x + ux * k, z + uz * k) - h) * 6 + world.nodesNear(x + ux * k, z + uz * k, 3.2).length * 22 + (world.blocked(x + ux * k, z + uz * k, 2) ? 40 : 0); sc -= Math.max(0, world.h(x - ux * 5, z - uz * 5)) * 3; if (sc > bs) { bs = sc; best = [x, z, a]; } }
   const [x, z, a] = best, yaw = Math.PI / 2 - a; me.x = x; me.z = z; view.cam.position.set(x - Math.cos(a) * -1.5, world.h(x, z) + 1.45, z - Math.sin(a) * -1.5); view.cam.rotation.set(.06, yaw, 0); view.cam.fov = 60; view.cam.updateProjectionMatrix(); stage.yaw = yaw;
-  if (!actors.length) { const k = new Person(undefined, !view.ready), n = new Person(face, !view.ready), l = view.outfits = [['leather_pants', 'leather_boots'], ['steel_helmet', 'steel_chest', 'steel_legs', 'steel_boots', 'steel_gloves']]; k.wear(l[1]); k.hold('iron_spear'); n.wear(l[0]); actors = [n, k]; view.onReady = () => actors.forEach(p => p.lod(false)); } // first in few points, then in full
+  if (!actors.length) { const k = new Person(undefined, !view.ready), n = new Person(face, !view.ready), l = view.outfits = [['leather_pants', 'leather_boots'], ['brig_helmet', 'brig_chest', 'brig_legs', 'brig_boots', 'brig_gloves']]; k.wear(l[1]); k.hold('iron_spear'); n.wear(l[0]); actors = [n, k]; view.onReady = () => actors.forEach(p => p.lod(false)); } // first in few points, then in full
   faces(); actors.forEach(p => view.s.add(p.g)); pose();
 }
 function pose() { // in the middle of what the menu leaves free
