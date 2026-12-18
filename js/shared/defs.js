@@ -196,7 +196,7 @@ export const UNLOCK = { repeater: { scrap: 120 }, rifle: { scrap: 250 }, cartrid
 export const knows = (learnt, id) => { const u = UNLOCK[id]; return !u || (u.by ? u.by.some(k => learnt?.includes(k)) : !!learnt?.includes(id)); };
 export const cleanLearnt = l => Array.isArray(l) ? [...new Set(l.filter(k => typeof k === 'string' && UNLOCK[k]?.scrap))] : [];
 export const magOf = id => it[id]?.mag ?? 1;
-export const FIST = { id: '', name: 'Fist', kind: 'tool', dmg: 5, cd: .55, reach: 2.2, gather: [2, 0, 4], sd: [0, 0] };
+export const FIST = { id: '', name: 'Fist', kind: 'tool', dmg: 3, cd: .55, reach: 2.2, gather: [2, 0, 4], sd: [0, 0] };
 
 // ---------------------------------------------------------------- recipes
 // near: a structure that must stand within 4 m
