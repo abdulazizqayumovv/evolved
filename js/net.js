@@ -4,7 +4,7 @@
 import { Sim } from './host/sim.js';
 import { TICK, PROTOCOL } from './shared/defs.js';
 
-const PREFIX = `evolved-game-v${PROTOCOL}-`, PART = 5000;
+const PREFIX = 'evolved-world-', PART = 5000; // the same name for every version: a player whose page is older is told to reload, instead of quietly opening a world of their own
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // What the player is told when a shared world cannot be reached. Never open a world of one's own instead: friends who
 // typed the same code would then each play alone, and their chat would go nowhere
@@ -111,7 +111,7 @@ export class Net {
       if (r === 'ok' || gen !== this.gen) return;
       if (r === 'offline') return this.on.lost(NO_NET);
       if (isPublic && (r === 'full' || r === 'unreachable')) { k++; continue; }
-      return this.on.lost(r === 'full' ? 'This world is full (30 players).' : r === 'version' ? 'The host runs another version of the game. Reload the page.' : r === 'blocked' ? BLOCKED : 'Could not reach this world. Try again, or pick another code.');
+      return this.on.lost(r === 'full' ? 'This world is full (30 players).' : r === 'version' ? 'Someone in this world has another version of the game. Everyone should reload the page (F5).' : r === 'blocked' ? BLOCKED : 'Could not reach this world. Try again, or pick another code.');
     }
   }
   async enter(room, rank, gen) {
