@@ -118,3 +118,4 @@ kbd{display:inline-block;font:700 14px/1.5 Rubik,sans-serif;background:#f3fbf7;c
 #dead,#moving{text-align:center;background:#300d0ad9;border-radius:18px;padding:30px 44px}#dead{top:auto;bottom:5vh;translate:-50% 0;padding:18px 34px}body:has(#dead:not([hidden])) :is(#hot,#vital,#heldname,#energy,#air,#arm){display:none}#dead p{margin:6px 0 14px}#dead h2{font-size:40px}#moving{background:var(--panel)}
 @media(max-height:620px){#board{display:none}#mini,#mini canvas{height:130px;width:130px}#corner{width:130px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#log .sys{color:#ffd27a;font-style:italic}

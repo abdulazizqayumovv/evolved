@@ -119,7 +119,7 @@ export class Sim {
       metas: [...this.actors.values()].map(a => this.meta(a)), save: this.save(),
     });
     this.all({ t: 'meta', m: this.meta(p) });
-    this.all({ t: 'feed', text: `${p.name} joined` });
+    if (this.wall() - (this.bornAt ??= this.wall()) > 10e3) this.all({ t: 'chat', sys: 1, text: `${p.name} joined` }); // in everyone's chat; not when a new host has just taken over and all come back at once
     this.sendInv(p); this.tell(p, { t: 'hp', hp: p.hp }); this.tellNeeds(p); this.sendTribe(p); this.roster();
     for (const b of this.bombs.values()) this.tell(p, { t: 'dyn', d: [b.id, b.x, b.y, b.z, b.at - this.now] });
     if (rowed) { const b = [...this.boats.values()].find(b => this.w.aside(b, p.x, p.z) < .6); if (b) this.board(p, b); } // was rowing when the host changed

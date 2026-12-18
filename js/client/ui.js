@@ -148,7 +148,7 @@ export class UI {
     const d = el('div', up ? 'plus' : 'minus'); d.append(el('b', '', (up ? '+' : '') + n), ' ' + ITEMS[id].name); d.dataset.id = id; d.dataset.up = up; d.dataset.n = n; d.T = setTimeout(() => d.remove(), 3200); box.append(d); while (box.children.length > 6) box.firstChild.remove();
   }
   got(id, n) { const old = [...$('got').children].find(c => c.dataset.id === id); if (old) { old.dataset.n = +old.dataset.n + n; old.textContent = `+${old.dataset.n} ${ITEMS[id].name}`; clearTimeout(old.T); old.T = setTimeout(() => old.remove(), 2600); return; } const d = el('div', '', `+${n} ${ITEMS[id].name}`); d.dataset.id = id; d.dataset.n = n; d.T = setTimeout(() => d.remove(), 2600); this.line('got', d, 0, 6); }
-  said(m) { const d = el('div'); d.append(el('b', '', m.n + (m.tr ? ' (tribe)' : '') + ': '), m.text); this.write(d); }
+  said(m) { const d = el('div'); if (m.sys) { d.className = 'sys'; d.textContent = m.text; } else d.append(el('b', '', m.n + (m.tr ? ' (tribe)' : '') + ': '), m.text); this.write(d); }
   chat(on) { this.chatOn = on; $('chat').classList.toggle('on', on); $('log').scrollTop = $('log').scrollHeight; if (on) { $('say').value = ''; setTimeout(() => $('say').focus()); } else { $('say').blur(); this.G.lock(); } }
   hit(kill) { const h = $('hitm'); h.className = kill ? 'kill' : ''; h.animate([{ opacity: 1, scale: 1.25 }, { opacity: 0, scale: 1 }], kill ? 450 : 220); }
   hurt(dir) { $('hurt').animate([{ opacity: .95 }, { opacity: 0 }], 500); if (dir !== null) { $('dirm').style.rotate = dir + 'rad'; $('dirm').animate([{ opacity: 1 }, { opacity: 0 }], 1100); } }
