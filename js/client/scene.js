@@ -73,6 +73,7 @@ const SHORE = `uniform sampler2D uMap; vec2 chart(vec2 p) { return texture2D(uMa
   float swash(vec2 p) { float n = texture2D(uDet, p * .0031).a, f = texture2D(uDet, p * .031 + .3).a, s = fract(uT * .118 + n * 2. + sin(p.x * .023) * .35 + cos(p.y * .019) * .35), k = s < .4 ? smoothstep(0., .4, s) : 1. - smoothstep(.4, 1., s); return .012 + (.05 + .15 * n) * k * 1.3 + (f - .5) * .075 * (.35 + .65 * k); }\n`;
 
 // The hands are drawn straight onto the screen, everything else goes through post.js first. Materials of their own spare the graphics chip a change of programs in every picture
+const CUT = new Map(), nearCut = m => { if (CUT.has(m)) return CUT.get(m); if ([...CUT.values()].includes(m) || !(m.isMeshLambertMaterial || m.isMeshStandardMaterial || m.isMeshPhongMaterial)) return m; const c = m.clone(), ob = m.onBeforeCompile, key = m.customProgramCacheKey?.bind(m); c.defines = { ...(m.defines ?? {}) }; c.onBeforeCompile = (s, r) => { ob?.call(c, s, r); s.fragmentShader = s.fragmentShader.replace(/void main\(\) \{/, 'void main() {\n  if (length(vViewPosition) < .2) discard;'); }; c.customProgramCacheKey = () => (key ? key() : '') + '|near'; CUT.set(m, c); return c; }; // your own body through your own eyes: nothing within a hand's span of them is drawn, so you never look out from inside your chest
 const OWN = new Map(), own = m => { if (OWN.has(m)) return OWN.get(m); if ([...OWN.values()].includes(m)) return m; const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.defines = m.defines; OWN.set(m, c); return c; };
 
 // Many copies of one shape drawn in a single call
@@ -433,7 +434,8 @@ export class View {
     const o = kind === 1 ? new M.Person(undefined, true) : ANIMAL_BY_NUM[kind] === 'horse' ? new M.Horse() : new M.Animal(ANIMAL_BY_NUM[kind]); const e = { id, kind, o, hist: [], speed: 0, x: 0, y: 0, z: 0 }; this.s.add(o.g); this.ents.set(id, e); return e;
   }
   me(look, eq, held) { // your own body, for the camera behind you and for the moment you fall
-    if (!this.self) { this.self = new M.Person(look); this.s.add(this.self.g); } const p = this.self; p.setLook(look); p.wear(eq); p.hold(held); return p;
+    if (!this.self) { this.self = new M.Person(look); this.s.add(this.self.g); } const p = this.self; p.setLook(look); p.wear(eq); p.hold(held);
+    p.g.traverse(o => { if (o.isMesh && o.material && !Array.isArray(o.material)) o.material = nearCut(o.material); }); return p;
   }
   unentity(id) { const e = this.ents.get(id); if (e) { this.s.remove(e.o.g); e.o.free?.(); e.tag?.material.map.dispose(); this.ents.delete(id); } }
   tag(e, name, mate) { // name above the head
