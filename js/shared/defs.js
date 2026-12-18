@@ -46,15 +46,9 @@ export const COLLECTOR = { full: 130, sip: 10, water: 25 }; // seconds of the ha
 // Hunger and thirst go from 100 to 0 in this many seconds. Empty costs health, but never the last `floor` points.
 export const NEEDS = { food: 1700, water: 1200, hurt: .25, floor: 12, good: 45, heal: .5, slow: .2, rest: 8 };
 
-// Running and swimming burn energy: a full bar lasts this many seconds. Only sitting on the ground (Ctrl) brings it back, in `sit` seconds.
-// At 0 you walk, and in the water you only float. Running starts again from `ready`.
-export const ENERGY = { run: 40, swim: 75, fast: 1.5, sit: 14, ready: 10 };
-export function tire(p, dt, way) { // way: 'run', 'swim', 'sit' or nothing
-  const E = ENERGY, k = way === 'sit' ? 100 / E.sit : way ? -100 / E[way] : 0; p.energy = Math.max(0, Math.min(100, p.energy + k * dt)); if (!p.energy) p.tired = true; else if (p.energy >= E.ready) p.tired = false;
-}
 // A ridden horse. seat: how high its back is. Speeds in metres a second; turn: radians a second, when slow and at full gallop
 export const HORSE = { seat: 1.5, trot: 5.8, gallop: 11, back: 1.5, swim: 2.3, acc: 5.5, brake: 9, jump: 7.3, turn: [2.7, 1.45], r: .55, h: 2.4, days: 14, most: 60 };
-export const eye = p => p.boat ? 1.02 : p.horse ? HORSE.seat + .76 : p.sit ? .76 : EYE, tall = p => p.boat ? 1.27 : p.horse ? HORSE.seat + 1.02 : p.sit ? 1.02 : BODY_H; // how high the eyes and the top of the head are above the feet, or above the floor when seated
+export const eye = p => p.boat ? 1.02 : p.horse ? HORSE.seat + .76 : EYE, tall = p => p.boat ? 1.27 : p.horse ? HORSE.seat + 1.02 : BODY_H; // how high the eyes and the top of the head are above the feet, or above the seat
 // A boat floats on any water deep enough. Whoever sits in it and holds a paddle rows it; every further paddle adds `more` to the speed.
 export const BOAT = { num: 20, hp: 250, each: 3, seats: [1.2, .05, -1.1], floor: .1, v: 4.4, more: .4, turn: .95, stroke: .78, drag: .75 }; // seats: metres behind the middle
 

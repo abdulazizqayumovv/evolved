@@ -42,7 +42,6 @@ Cheklovlar:
 | Tugma | Vazifasi |
 |---|---|
 | W A S D, Shift, Space | yurish, yugurish, sakrash |
-| Ctrl | yerga o'tirish va turish: ikki xil o'tirishdan biri tasodifan tanlanadi. Faqat o'tirganda kuch qaytadi |
 | Qayiqda eshkak (Paddle) bilan W S, A D | oldinga va orqaga eshish, burilish |
 | Otda W, Shift, A D, S, Space | yo'rtish, chopish, burilish, to'xtash va orqaga yurish, sakrash. E bilan minasan va tushasan |
 | Chap tugma | urish, otish, yeyish, joylashtirish (kamon: bosib tort, qo'yib yubor) |
@@ -80,7 +79,6 @@ Cheklovlar:
 - Rezavorlar (malina, ko'k rezavor, maymunjon): ochlik +1, chanqoq +4. Kokos: +3 va +8, taxminan har 4 palmadan birida bo'ladi: tagida yotadi yoki palma kesilganda tushadi. Tarvuz: +5 va +10.
 - Xom go'sht jonni kamaytiradi, xom baliq ozgina qo'shadi, pishgani ancha ko'proq.
 - **Baliq to'ri** (Fishing net): suv chetiga qo'yiladi, har 70 soniyada o'zi baliq tutadi, ko'pi bilan 8 ta.
-- **Kuch** (energy): yugurish uni 40 soniyada, suzish 75 soniyada tugatadi. 0 bo'lsa, yugurib va suzib bo'lmaydi: suvda to'lqin sekin qirg'oqqa olib chiqadi. Ctrl bilan yerga o'tirsang, 14 soniyada to'ladi. Botlar ham charchaydi va o'tirib dam oladi.
 - **Qayiq** (Boat, 250 yog'och, 6 arqon): chuqurroq suvga qo'yiladi, E bilan o'tiriladi va tushiladi, 3 kishi sig'adi. Haydash uchun qo'lda **eshkak** (Paddle, 40 yog'och, 1 arqon) kerak, ikki kishi eshsa tezroq yuradi. Qayiqqa qulf yo'q: uni hamma olib ketishi mumkin. Bir kishida ko'pi bilan 3 ta. Egasi uni bolg'a bilan X bosib yig'ib oladi.
 - **Karavot** (Bed): o'lganingdan keyin o'z karavotingda uyg'onishni tanlashing mumkin, ko'pi bilan 5 ta.
 - Och qolish va chanqash bor: ovqat, meva va daryo suvi yordam beradi. Dengiz suvi sho'r. Ochlik jonni kamaytiradi, lekin o'ldirmaydi.
@@ -92,7 +90,7 @@ Cheklovlar:
 - **Tovuq katagi** (Chicken coop, 140 yog'och, 3 arqon, 20 barg): tovuq va xo'rozni E bilan tutib, ichiga sol. Har tovuq 75 soniyada tuxum qo'yadi, juftlik bo'lsa 2 daqiqada bitta jo'ja chiqadi, ko'pi bilan 10 ta parranda. Tuxumni xom yoki pishirib yesa bo'ladi.
 - **Pech** (Smelter) ruda eritadi va go'sht, tuxum pishiradi.
 - Bir kun 24 daqiqa davom etadi.
-- **Ekran**: pastki o'ng burchakda uchta dumaloq ko'rsatkich: jon (to'q qizil), ochlik (jigarrang), chanqoq (ko'k). Halqa qancha qolganini, o'rtadagi raqam aniq qiymatni ko'rsatadi. Kuch (energy) 6 katakli panel ustidagi ingichka chiziq, raqamsiz.
+- **Ekran**: pastki o'ng burchakda uchta dumaloq ko'rsatkich: jon (to'q qizil), ochlik (jigarrang), chanqoq (ko'k). Halqa qancha qolganini, o'rtadagi raqam aniq qiymatni ko'rsatadi. Kuch (energy) va o'tirish o'yindan olib tashlangan: xohlagancha yugurish va suzish mumkin. Suv ostida kislorod 6 katakli panel ustidagi ingichka ko'k chiziqda ko'rinadi.
 - **Sozlamalar** (Settings) menyusida ovoz balandligi va grafika sifati (low, medium, high, ultra yoki auto) o'zgartiriladi.
 - **Mash'al** (Torch): qo'lda olib yursang, atrofni yoritadi. O'z uyingning devoriga ham osib qo'ysa bo'ladi.
 - **Machete**: zarari 21, keng to'g'ri tig'li pichoq. Yog'och va tosh yig'maydi.
@@ -136,7 +134,7 @@ Loyiha papkasidagi `dev-key.txt` faylida maxfiy kalit bor (u GitHub'ga yuklanmay
 
 ## O'yinni o'zgartirish
 
-Deyarli barcha raqamlar `js/shared/defs.js` ichida: qurol zarari, kiyim himoyasi, retseptlar, hayvonlar, katak (`COOP`), to'r (`NET`), toolbox (`TOOLBOX`), ochlik (`NEEDS`), kuch (`ENERGY`), qayiq (`BOAT`), ot (`HORSE`), yomg'ir (`RAIN`), suv yig'gich (`COLLECTOR`), yiqilish (`FALL`), bochka va qutidagi narsalar (`BARREL`, `CRATE`), botlar soni (`POPULATION`), botlar mahorati (`BOT`), dinamit kuchi (`BLAST`), soch va soqollar ro'yxati (`HAIRS`, `BEARDS`).
+Deyarli barcha raqamlar `js/shared/defs.js` ichida: qurol zarari, kiyim himoyasi, retseptlar, hayvonlar, katak (`COOP`), to'r (`NET`), toolbox (`TOOLBOX`), ochlik (`NEEDS`), qayiq (`BOAT`), ot (`HORSE`), yomg'ir (`RAIN`), suv yig'gich (`COLLECTOR`), yiqilish (`FALL`), bochka va qutidagi narsalar (`BARREL`, `CRATE`), botlar soni (`POPULATION`), botlar mahorati (`BOT`), dinamit kuchi (`BLAST`), soch va soqollar ro'yxati (`HAIRS`, `BEARDS`).
 O'zgartirgandan keyin `http://localhost:8080/tests.html` ni och: u qoidalarni va botlar bilan jang natijasini tekshiradi.
 
 | Papka | Ichida |

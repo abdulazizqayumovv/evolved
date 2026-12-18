@@ -447,29 +447,13 @@ for (const [w, e] of [['rock', []], ['knife', D.BOT_TIERS[1].eq], ['spear', D.BO
 
 const moves = (a, x, y, z, fl) => { const v = new DataView(new ArrayBuffer(23)); v.setUint8(0, 2); [x, y, z, 0, 0].forEach((q, i) => v.setFloat32(1 + i * 4, q)); v.setUint8(21, fl); v.setUint8(22, a.p.sel); return v.buffer; };
 const water = (w, deep = -1.6) => { for (let r = 0; r < 800; r += 4) for (let i = 0; i < 40; i++) { const x = Math.sin(i * .157) * r, z = Math.cos(i * .157) * r; if (w.h(x, z) < deep && w.h(x, z) > -6 && !w.afloat(x, z, 0) && !w.afloat(x, z - 8, 0) && !w.afloat(x, z - 4, 0)) return [x, z]; } throw Error('no water'); };
-await test('energy: running burns it, only sitting brings it back, at 0 nobody runs; it is saved', () => {
-  const s = new Sim(null, quiet), a = join(s, 'Ann'), [x, z] = flat(s.w); put(s, a.p, x, z); const y = a.p.y; eq(a.p.energy, 100);
-  s.receive(a.cid, moves(a, x, y, z, 3)); run(s, D.ENERGY.run / 2); ok(Math.abs(a.p.energy - 50) < 4, 'half the time: ' + a.p.energy);
-  s.receive(a.cid, moves(a, x, y, z, 0)); const e = a.p.energy; run(s, 10); eq(a.p.energy, e, 'standing:'); const j = JSON.parse(JSON.stringify(s.save())), b = join(new Sim(j, quiet), 'Ann'); ok(Math.abs(b.p.energy - e) < 1.1, 'not saved ' + b.p.energy);
-  s.receive(a.cid, moves(a, x, y, z, 3)); run(s, D.ENERGY.run); eq([a.p.energy, a.p.tired], [0, true]); ok(a.last('need').e === 0, 'not told');
-  a.p.budget = 0; let far = 0; for (let i = 0; i < 40; i++) { run(s, .1); const k = a.p.x + D.SPRINT * .1; s.receive(a.cid, moves(a, k, s.w.h(k, z), z, 3)); if (a.p.x === k) far++; } ok(far < 34, 'still runs: ' + far);
-  put(s, a.p, x, z); a.p.waitTp = false; s.receive(a.cid, moves(a, x, y, z, 16)); eq(a.p.sit, 1); s.receive(a.cid, moves(a, x, y, z, 48)); eq(a.p.sit, 2); run(s, D.ENERGY.sit + 1); eq([a.p.energy, a.p.tired], [100, false]);
-  s.hurt(a.p, 999, null, ''); run(s, 3); a.send({ t: 'respawn' }); eq([a.p.energy, a.p.sit], [100, 0]);
-});
-await test('energy: swimming burns it, floating does not; a sitting head is lower', () => {
-  const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'), [x, z] = water(s.w); a.p.x = x; a.p.z = z; a.p.y = -1.3; a.p.flags = 1; run(s, 20); ok(Math.abs(a.p.energy - (100 - 2000 / D.ENERGY.swim)) < 3, 'swum: ' + a.p.energy); a.p.flags = 0; const e = a.p.energy; run(s, 5); eq(a.p.energy, e);
-  const [u, v] = flat(s.w); put(s, a.p, u, v); put(s, b.p, u, v - 5); b.p.hist.length = 0; const at = h => s.trace(a.p, a.p.x, b.p.y + h, a.p.z, 0, 0, -1, 9); ok(at(1.6)?.head, 'standing head'); b.p.sit = 1; ok(!at(1.6), 'hit above the head'); ok(at(.85)?.head, 'sitting head');
-});
 await test('boat: built from wood and rope, put on water, rowed, left, kept in the save', () => {
   const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Bob'), w = s.w, [x, z] = water(w); a.p.inv.fill(null); stock(a.p, { wood: 300, rope: 7 }); a.send({ t: 'craft', id: 'boat' }); a.send({ t: 'craft', id: 'paddle' }); eq([D.count(a.p.inv, 'boat'), D.count(a.p.inv, 'paddle')], [1, 1]);
   const [u, v] = flat(w); ok(/shallow/.test(w.check({ k: 'boat', x: u, y: 0, z: v, r: 0 }, () => true, 1)), 'on dry land'); a.p.x = x; a.p.z = z + 3; a.p.y = -1.3; a.p.sel = a.p.inv.findIndex(q => q?.id === 'boat'); a.send({ t: 'build', c: { k: 'boat', x, y: 0, z, r: 0 } }); const q = [...s.boats.values()][0]; ok(q, a.last('toast')?.text); eq(D.count(a.p.inv, 'boat'), 0);
   a.send({ t: 'use', k: 'o', id: q.id }); eq([a.p.boat, q.seats[0], q.driver], [q.id, a.p.id, 0]); a.p.sel = a.p.inv.findIndex(q => q?.id === 'paddle'); run(s, .2); eq(q.driver, a.p.id, 'steers:');
-  const row = (c, X, Z, r, sp) => { const d = new DataView(new ArrayBuffer(17)); d.setUint8(0, 3); [X, Z, r, sp].forEach((n, i) => d.setFloat32(1 + i * 4, n)); s.receive(c.cid, d.buffer); }, e = a.p.energy; for (let i = 0; i < 10; i++) { run(s, .1); row(a, q.x, q.z - .4, 0, 4); } ok(Math.abs(z - q.z - 4) < .1, 'rowed ' + (z - q.z)); run(s, .05); ok(Math.hypot(a.p.x - q.x, a.p.z - q.z) < 1.5, 'left behind'); eq(a.p.energy, e, 'rowing is free:'); const Z = q.z; row(a, q.x, q.z - 60, 0, 4); eq(q.z, Z, 'flew:');
+  const row = (c, X, Z, r, sp) => { const d = new DataView(new ArrayBuffer(17)); d.setUint8(0, 3); [X, Z, r, sp].forEach((n, i) => d.setFloat32(1 + i * 4, n)); s.receive(c.cid, d.buffer); }; for (let i = 0; i < 10; i++) { run(s, .1); row(a, q.x, q.z - .4, 0, 4); } ok(Math.abs(z - q.z - 4) < .1, 'rowed ' + (z - q.z)); run(s, .05); ok(Math.hypot(a.p.x - q.x, a.p.z - q.z) < 1.5, 'left behind'); const Z = q.z; row(a, q.x, q.z - 60, 0, 4); eq(q.z, Z, 'flew:');
   b.p.x = q.x + 1; b.p.z = q.z; b.p.y = -1.3; b.send({ t: 'use', k: 'o', id: q.id }); eq(b.p.boat, q.id); row(b, q.x, q.z + .3, 0, 4); eq(q.z, Z, 'a passenger steers:'); const j = JSON.parse(JSON.stringify(s.save())), n = new Sim(j, quiet); eq(n.boats.size, 1); eq(join(n, 'Ann').p.boat, [...n.boats.values()][0].id, 'back in the boat:');
   b.send({ t: 'use' }); eq([b.p.boat, q.seats[1]], [0, 0]); ok(w.aside(q, b.p.x, b.p.z) > 0, 'still inside'); s.hurt(a.p, 999, null, ''); eq(q.seats, [0, 0, 0]); s.sink(q); eq(a.n('boatx'), 1);
-});
-await test('a tired bot sits down, rests and gets up again', () => {
-  const s = new Sim(null, { animals: false }), a = join(s, 'Ann'), b = [...s.actors.values()].find(q => q.bot), [x, z] = flat(s.w); put(s, a.p, x + 60, z); put(s, b, x, z); b.energy = 5; let sat = false; for (let i = 0; i < 300 && !sat; i++) { run(s, .1); sat = b.sit > 0; } ok(sat, 'did not sit down'); run(s, D.ENERGY.sit + 4); ok(b.energy > 60 && !b.sit, `energy ${b.energy}, sits ${b.sit}`);
 });
 
 await test('boars and bears attack bots that come close', () => {
@@ -498,8 +482,8 @@ await test('fences stop people, a gate opens and can be locked', () => {
 });
 await test('a horse: get on, gallop, get off, it stays yours after saving', () => {
   const s = new Sim(null, quiet), a = join(s, 'Ann'), b = join(s, 'Ben'), [x, z] = flat(s.w); put(s, a.p, x, z); put(s, b.p, x + 2, z); const h = newAnimal(s, 'horse', x + 1.5, s.w.h(x + 1.5, z), z); a.send({ t: 'use', k: 'h', id: h.id }); eq([a.p.horse, h.rider], [h.id, a.p.id]); b.send({ t: 'use', k: 'h', id: h.id }); eq(b.p.horse, 0, 'two riders:'); a.send({ t: 'tpok' });
-  const go = (Z, yaw) => { const v = new DataView(new ArrayBuffer(27)), y = s.w.h(a.p.x, Z); v.setUint8(0, 2); [a.p.x, y, Z, 0, 0].forEach((q, i) => v.setFloat32(1 + i * 4, q)); v.setUint8(21, 1); v.setUint8(22, 0); v.setFloat32(23, yaw); s.receive(a.cid, v.buffer); }; const z0 = a.p.z, e = a.p.energy; for (let i = 0; i < 10; i++) { run(s, .1); go(a.p.z + 1, 3); } run(s, .1);
-  const far = a.p.z - z0; ok(far > 8, 'only ' + far); eq([h.x, h.z], [a.p.x, a.p.z], 'the horse is under its rider:'); ok(Math.abs(h.yaw - 3) < .01, 'heading ' + h.yaw); eq(a.p.energy, e, 'riding is free:'); a.send({ t: 'use', k: 'h', id: h.id }); eq([a.p.horse, h.rider, h.kept], [0, 0, true]); const d = Math.hypot(a.p.x - h.x, a.p.z - h.z); ok(d > .8 && d < 1.6, 'got off ' + d);
+  const go = (Z, yaw) => { const v = new DataView(new ArrayBuffer(27)), y = s.w.h(a.p.x, Z); v.setUint8(0, 2); [a.p.x, y, Z, 0, 0].forEach((q, i) => v.setFloat32(1 + i * 4, q)); v.setUint8(21, 1); v.setUint8(22, 0); v.setFloat32(23, yaw); s.receive(a.cid, v.buffer); }; const z0 = a.p.z; for (let i = 0; i < 10; i++) { run(s, .1); go(a.p.z + 1, 3); } run(s, .1);
+  const far = a.p.z - z0; ok(far > 8, 'only ' + far); eq([h.x, h.z], [a.p.x, a.p.z], 'the horse is under its rider:'); ok(Math.abs(h.yaw - 3) < .01, 'heading ' + h.yaw); a.send({ t: 'use', k: 'h', id: h.id }); eq([a.p.horse, h.rider, h.kept], [0, 0, true]); const d = Math.hypot(a.p.x - h.x, a.p.z - h.z); ok(d > .8 && d < 1.6, 'got off ' + d);
   const n = new Sim(JSON.parse(JSON.stringify(s.save())), quiet), k = [...n.animals.values()]; eq([k.length, k[0]?.k, k[0]?.coat, k[0]?.kept], [1, 'horse', h.coat, true]); s.mount(a.p, h); s.hurt(h, 999, b.p, ''); eq(a.p.horse, 0, 'the horse died:'); return far.toFixed(1) + ' m in a second';
 });
 await test('caves: every one has its own shape, passages climb inside the mountain and the tower', () => {

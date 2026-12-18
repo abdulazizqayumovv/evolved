@@ -69,7 +69,7 @@ export class Sim {
   restore(p, rec) { // from the saved record
     p.hp = Math.min(HP_MAX, rec.hp); p.inv = D.cleanInv(rec.inv, INV);
     for (const s of SLOTS) { const q = D.cleanSlot(rec.eq?.[s]); p.eq[s] = q && ITEMS[q.id].slot === s ? q : null; }
-    p.food = Math.max(0, Math.min(100, num(rec.food, 100))); p.water = Math.max(0, Math.min(100, num(rec.water, 100))); p.energy = Math.max(0, Math.min(100, num(rec.energy, 100)));
+    p.food = Math.max(0, Math.min(100, num(rec.food, 100))); p.water = Math.max(0, Math.min(100, num(rec.water, 100)));
     if (![rec.x, rec.z].every(Number.isFinite)) return this.placeRandom(p);
     p.x = num(rec.x); p.z = num(rec.z); p.y = this.w.ground(p.x, p.z, num(rec.y)); if (p.y < -1.3 && num(rec.y) > -2) p.y = -1.3; // afloat, not at the bottom
     p.yaw = num(rec.yaw); p.fresh = this.now - 99;
@@ -99,7 +99,7 @@ export class Sim {
     // The player's own copy wins when it is newer: they may have played on another host since.
     const mine = m.rec;
     if (mine && typeof mine === 'object' && num(mine.at) > num(rec.at) + 3000 && num(mine.at) < this.wall() + 600e3)
-      Object.assign(rec, { hp: num(mine.hp), food: mine.food, water: mine.water, energy: mine.energy, inv: mine.inv, eq: mine.eq, at: mine.at, kills: int(mine.kills, 0, 1e6), deaths: int(mine.deaths, 0, 1e6) }, mine.w >= D.ISLAND && { x: num(mine.x), y: num(mine.y), z: num(mine.z) }); // places on the island before this one mean nothing here
+      Object.assign(rec, { hp: num(mine.hp), food: mine.food, water: mine.water, inv: mine.inv, eq: mine.eq, at: mine.at, kills: int(mine.kills, 0, 1e6), deaths: int(mine.deaths, 0, 1e6) }, mine.w >= D.ISLAND && { x: num(mine.x), y: num(mine.y), z: num(mine.z) }); // places on the island before this one mean nothing here
     rec.learnt = D.cleanLearnt([...D.cleanLearnt(rec.learnt), ...D.cleanLearnt(mine?.learnt)]); // what was learnt here or on any other host
     const p = this.makeActor(false, cleanName(m.name));
     Object.assign(p, { pid: rec.pid, key, conn: c, kills: num(rec.kills), deaths: num(rec.deaths), tribe: this.tribes.has(rec.tribe) ? rec.tribe : 0, learnt: rec.learnt });
@@ -132,10 +132,10 @@ export class Sim {
   makeActor(bot, name) {
     return { id: this.id(), bot, name, pid: 0, tribe: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ground: true, yaw: this.rand() * 6.28, pitch: 0, hp: HP_MAX,
       inv: Array(INV).fill(null), eq: { head: null, chest: null, legs: null, feet: null, hands: null }, sel: 0, flags: 0, cd: 0, reload: 0, eat: 0, hist: [],
-      food: 100, water: 100, energy: 100, tired: false, sit: 0, boat: 0, seat: 0, row: 0, horse: 0, heading: 0, kills: 0, deaths: 0, look: [0, 1, 0, 0], stock: bot ? {} : null, sleep: 0, hurtAt: -99, fresh: this.now, moveAt: this.now, open: null, born: this.now, swing: 0 };
+      food: 100, water: 100, sit: 0, boat: 0, seat: 0, row: 0, horse: 0, heading: 0, kills: 0, deaths: 0, look: [0, 1, 0, 0], stock: bot ? {} : null, sleep: 0, hurtAt: -99, fresh: this.now, moveAt: this.now, open: null, born: this.now, swing: 0 };
   }
   fresh(p, bed) { // new life: in the own bed or at a random place, with a rock and a snack
-    p.hp = HP_MAX; p.food = p.water = p.energy = 100; p.tired = false; p.sit = 0; p.inv = Array(INV).fill(null);
+    p.hp = HP_MAX; p.food = p.water = 100; p.sit = 0; p.inv = Array(INV).fill(null);
     for (const s of SLOTS) p.eq[s] = null;
     p.inv[0] = D.makeSlot('rock'); p.inv[1] = D.makeSlot('cooked_chicken', 2); p.sel = 0;
     p.vx = p.vy = p.vz = 0; p.top = undefined; p.fresh = this.now; p.open = null; p.reload = 0; p.hist.length = 0;
@@ -193,9 +193,9 @@ export class Sim {
     if (sel < D.HOTBAR && sel !== p.sel) { p.sel = sel; p.reload = 0; p.eat = 0; this.backCheck(p); }
     const dt = Math.min(1.5, this.now - p.moveAt), d = Math.hypot(x - p.x, z - p.z); if (p.horse && v.byteLength >= 27) { const q = v.getFloat32(23); if (Number.isFinite(q)) p.heading = q % 6.28319; }
     p.row = p.boat && fl & 64 ? 1 : 0; if (p.boat) { p.top = undefined; p.sit = 0; p.moveAt = this.now; p.budget = 4; return; } // the boat carries you
-    p.sit = !p.horse && fl & 16 && d < .4 ? fl & 32 ? 2 : 1 : 0;
+    p.sit = 0; /* nobody sits down on the ground any more */
     if (p.dev && (p.noclip || p.fast > 1) && !p.horse) { p.moveAt = this.now; p.budget = 4; p.waitTp = false; p.top = undefined; p.x = x; p.y = y; p.z = z; return; } // the maker's cheats: anywhere, at any speed, no falls
-    p.budget = Math.min(p.horse ? 14 : 9, (p.budget ?? 4) + dt * (p.horse ? D.HORSE.gallop : (p.tired ? D.WALK * 1.1 : D.SPRINT) * D.slowOf(p.eq)) * 1.12); p.moveAt = this.now;
+    p.budget = Math.min(p.horse ? 14 : 9, (p.budget ?? 4) + dt * (p.horse ? D.HORSE.gallop : D.SPRINT * D.slowOf(p.eq)) * 1.12); p.moveAt = this.now;
     if (p.waitTp && d > 3) return; // an older position, from before the teleport arrived
     p.waitTp = false;
     if (d > p.budget || y > p.y + 6 || y < this.w.h(x, z) - 1.5) { p.waitTp = true; p.top = undefined; return this.tell(p, { t: 'tp', x: p.x, y: p.y, z: p.z }); }
@@ -660,16 +660,15 @@ export class Sim {
     if (h && r && h + r < C.max) { s.hatch = (s.hatch ?? 0) + dt; if (s.hatch >= C.hatch) { s.hatch = 0; D.give(s.inv, D.makeSlot(this.rand() < .75 ? 'hen' : 'rooster')); } }
     const n = D.birds(s.inv), k = n.join(); if (k !== s.was) { s.was = k; this.all({ t: 'coop', s: s.s, n }); this.contChanged('s', s.s); }
   }
-  tellNeeds(p) { this.tell(p, { t: 'need', f: p.food, w: p.water, e: Math.round(p.energy * 10) / 10 }); }
-  way(p) { return p.boat || p.horse ? '' : p.sit ? 'sit' : this.w.h(p.x, p.z) < -1.05 && p.y < -.95 ? p.flags & 1 ? 'swim' : '' : p.flags & 2 ? 'run' : ''; } // what they are doing, for their energy
-  needs(p, dt) { const way = this.way(p); D.tire(p, dt * (way === 'swim' && p.flags & 2 ? D.ENERGY.fast : 1), way); // hunger and thirst. Wounds heal slowly, faster when you are well fed, not at all when you starve; an empty stomach never takes the last bit of health
+  tellNeeds(p) { this.tell(p, { t: 'need', f: p.food, w: p.water }); }
+  needs(p, dt) { // hunger and thirst. Wounds heal slowly, faster when you are well fed, not at all when you starve; an empty stomach never takes the last bit of health
     const N = D.NEEDS, run = !p.boat && !p.horse && p.flags & 2 ? 1.5 : 1, was = Math.ceil(p.hp); p.food = Math.max(0, p.food - dt * 100 / N.food * run); p.water = Math.max(0, p.water - dt * 100 / N.water * run);
     if (!p.food || !p.water) { if (p.hp > N.floor) p.hp = Math.max(N.floor, p.hp - N.hurt * dt * ((p.food ? 0 : 1) + (p.water ? 0 : 1))); }
     else if (p.hp > 0 && p.hp < HP_MAX && this.now - p.hurtAt > N.rest) p.hp = Math.min(HP_MAX, p.hp + (p.food > N.good && p.water > N.good ? N.heal : N.slow) * dt);
     if (!p.bot) { const O = D.OXYGEN, sub = !p.noclip && D.underwater(this.w, p); p.air = Math.max(0, Math.min(100, (p.air ?? 100) + dt * 100 * (sub ? -1 / O.secs : 1 / O.back))); // breath held under water
       if (sub && !p.air && p.hp > 0) { p.choke = (p.choke ?? 0) + dt; if (p.choke >= 1) { p.choke -= 1; this.hurt(p, O.hurt / (1 - D.armorPts(p.eq) / 100), null, 'drowning'); } } else p.choke = 0; }
     if (Math.ceil(p.hp) !== was) this.tell(p, { t: 'hp', hp: p.hp });
-    const k = (Math.ceil(p.food) * 101 + Math.ceil(p.water)) * 101 + Math.ceil(p.energy); if (k !== p.needKey) { p.needKey = k; this.tellNeeds(p); }
+    const k = Math.ceil(p.food) * 101 + Math.ceil(p.water); if (k !== p.needKey) { p.needKey = k; this.tellNeeds(p); }
   }
   decay() {
     const t = this.wall();
@@ -712,7 +711,7 @@ export class Sim {
   // ------------------------------------------------------------ saving
   remember(p) {
     const r = this.known.get(p.pid); if (!r) return;
-    Object.assign(r, { learnt: p.learnt ?? r.learnt ?? [], name: p.name, hp: Math.round(p.hp), food: Math.round(p.food), water: Math.round(p.water), energy: Math.round(p.energy), boat: p.boat ? 1 : 0, horse: p.horse ? 1 : 0, x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +p.yaw.toFixed(2), inv: p.inv, eq: p.eq, kills: p.kills, deaths: p.deaths, tribe: p.tribe, look: p.look, at: this.wall(), on: this.wall() });
+    Object.assign(r, { learnt: p.learnt ?? r.learnt ?? [], name: p.name, hp: Math.round(p.hp), food: Math.round(p.food), water: Math.round(p.water), boat: p.boat ? 1 : 0, horse: p.horse ? 1 : 0, x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +p.yaw.toFixed(2), inv: p.inv, eq: p.eq, kills: p.kills, deaths: p.deaths, tribe: p.tribe, look: p.look, at: this.wall(), on: this.wall() });
   }
   save() {
     for (const p of this.players) this.remember(p);
@@ -784,7 +783,7 @@ const OPS = {
     if (!p.dev) return;
     if (m.k === 'noclip') { p.noclip = !!m.on; p.top = undefined; if (!p.noclip) p.nofall = this.now + 30; } // a fall right after flying does not hurt
     else if (m.k === 'speed') p.fast = [1, 2, 4].includes(m.n) ? m.n : 1;
-    else if (m.k === 'fill') { p.hp = HP_MAX; p.food = p.water = p.energy = p.air = 100; p.tired = false; this.tell(p, { t: 'hp', hp: p.hp, heal: 1 }); this.tellNeeds(p); }
+    else if (m.k === 'fill') { p.hp = HP_MAX; p.food = p.water = p.air = 100; this.tell(p, { t: 'hp', hp: p.hp, heal: 1 }); this.tellNeeds(p); }
   },
   respawn(p, m) {
     if (p.hp > 0 || this.now - p.deadAt < 2.5) return;

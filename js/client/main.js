@@ -12,7 +12,7 @@ let LAG = .2; // others are drawn this many seconds in the past, so their moves 
 const USUAL = { sens: 100, vol: 60, fx: 100, wild: 100, gfx: 'auto', sharp: 100, light: 100, fps: false }, set = { ...USUAL, ...store.get('fs-set') }; if (set.high === false) set.gfx = 'low'; delete set.high; // high: how it was kept before there were levels
 let token = store.get('fs-token' + (Q.get('p') ?? '')); if (!token) { token = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('fs-token' + (Q.get('p') ?? ''), JSON.stringify(token)); }
 
-const me = { id: 0, pid: 0, x: 0, y: 5, z: 0, vx: 0, vy: 0, vz: 0, ground: true, yaw: 0, pitch: 0, hp: 100, food: 100, water: 100, energy: 100, tired: false, sit: 0, boat: 0, seat: 0, horse: 0, hy: 0, hv: 0, hw: 0, inv: Array(D.INV).fill(null), eq: {}, sel: 0, kills: 0, deaths: 0 };
+const me = { id: 0, pid: 0, x: 0, y: 5, z: 0, vx: 0, vy: 0, vz: 0, ground: true, yaw: 0, pitch: 0, hp: 100, food: 100, water: 100, sit: 0, boat: 0, seat: 0, horse: 0, hy: 0, hv: 0, hw: 0, inv: Array(D.INV).fill(null), eq: {}, sel: 0, kills: 0, deaths: 0 };
 const world = new World(), metas = new Map(), keys = {}, rides = new Map(); // rides: person -> the horse under them
 const G = { me, world, roster: [], tribe: null, cont: null, piece: 'foundation', grave: null, on: false,
   near: k => world.near(me.x, me.z, 2).some(s => s.k === k && Math.hypot(s.x - me.x, s.z - me.z) < 4.5),
@@ -100,7 +100,7 @@ const ON = {
   learnt(m) { me.learnt = m.l; record(); if (ui.panel === 'inv') ui.inv(); },
   hp(m) { const was = me.hp; me.hp = m.hp; ui.hp(m.hp); if (m.d) { if (m.by) me.sit = 0; shake = Math.min(1, m.d / 30); play('hurt'); ui.hurt(m.by ? -Math.atan2(-(m.by[0] - me.x), -(m.by[1] - me.z)) + me.yaw : null); } if (m.heal) play('pick'); if (was <= 0 && m.hp > 0) $('dead').hidden = true; },
   dev() { const was = G.dev; G.dev = true; clearTimeout(devProve.t); if (!was) ui.toast('Dev cheats on: F2 noclip, F3 speed, F4 full bars'); },
-  need(m) { for (const [k, v] of [['food', m.f], ['water', m.w]]) { if (me[k] > 20 && v <= 20 && G.on) ui.toast(k === 'food' ? 'You are getting hungry' : 'You are thirsty. Drink from a river or a lake'); me[k] = v; } if (Number.isFinite(m.e) && (Math.abs(m.e - me.energy) > 8 || !m.e)) { me.energy = m.e; me.tired = m.e < D.ENERGY.ready; } ui.need(me.food, me.water); },
+  need(m) { for (const [k, v] of [['food', m.f], ['water', m.w]]) { if (me[k] > 20 && v <= 20 && G.on) ui.toast(k === 'food' ? 'You are getting hungry' : 'You are thirsty. Drink from a river or a lake'); me[k] = v; } ui.need(me.food, me.water); },
   boat({ b: q }) { // new, moved by the host, or somebody got in or out
     let b = world.boats.get(q.id); if (!b) { b = { id: q.id, hist: [], v: 0, w: 0, ox: 0, oz: 0, oy: 0 }; world.boats.set(q.id, b); } const was = b.d === me.id && me.id; Object.assign(b, { o: q.o, seats: q.s, d: q.d, hp: q.hp });
     if (q.p) { [b.x, b.z, b.yaw] = q.p; b.v = b.w = b.ox = b.oz = b.oy = 0; b.hist.length = 0; } if (was && q.d !== me.id) b.shift = true; // from now on somebody else moves it: no jump
@@ -114,7 +114,7 @@ const ON = {
   coop(m) { const s = world.structs.get(m.s); if (s) { s.n = m.n; view.coop(s, m.n); if (s.k !== 'collector') play(s.k === 'net' ? 'splash' : 'cluck', dist(s.x, s.z)); } },
   growl(m) { const e = view.ents.get(m.id); if (e) { e.noise = performance.now() / 1000 + 3; play(e.o.kind, dist(e.x, e.z)); } },
   dead(m) { me.hp = 0; me.sit = 0; G.fell = { t: performance.now() / 1000, eq: SLOTS.map(s => me.eq[s]?.id ?? 0), held: held()?.id ?? 0, yaw: me.yaw }; me.kills = m.kills; me.deaths = m.deaths; G.grave = [me.x, me.z]; record(); play('die'); ui.open(null); ui.chatOn = false; document.exitPointerLock?.(); const d = $('dead'); setTimeout(() => { beds(); d.hidden = me.hp > 0 || !G.on; }, 1500); d.querySelector('p').textContent = m.by ? `Killed by ${m.by}${m.how && !m.by.toLowerCase().endsWith(m.how.toLowerCase()) ? ' · ' + m.how : ''}. Your things are in a bag where you fell.` : m.how ? `Cause: ${m.how}. Your things are in a bag where you fell.` : 'The sea took you.'; $('respawn').disabled = true; setTimeout(() => { $('respawn').disabled = false; beds(); }, 2600); },
-  spawn(m) { Object.assign(me, { x: m.x, y: m.y, z: m.z, vx: 0, vy: 0, vz: 0, sel: 0, sit: 0, energy: 100, tired: false }); $('dead').hidden = true; lock(); },
+  spawn(m) { Object.assign(me, { x: m.x, y: m.y, z: m.z, vx: 0, vy: 0, vz: 0, sel: 0, sit: 0 }); $('dead').hidden = true; lock(); },
   tp(m) { Object.assign(me, { x: m.x, y: m.y, z: m.z, vx: 0, vy: 0, vz: 0 }); },
   meta(m) { metas.set(m.m.id, m.m); const e = view.ents.get(m.m.id); if (e) dress(e); },
   gone(m) { view.unentity(m.id); metas.delete(m.id); },
@@ -142,7 +142,7 @@ const ON = {
   invite(m) { G.invited = true; $('invite').hidden = false; $('invite').firstChild.textContent = `${m.from} invites you to ${m.tribe}`; clearTimeout(ON.iT); ON.iT = setTimeout(() => { G.invited = false; $('invite').hidden = true; }, 20000); },
 };
 function record() { // our own copy, so progress survives even when the next host has never seen us
-  if (!G.on || !wallAt) return; store.set(net.recKey, { at: hostWall(), w: D.PROTOCOL, hp: Math.round(me.hp), food: Math.round(me.food), water: Math.round(me.water), energy: Math.round(me.energy), x: me.x, y: me.y, z: me.z, inv: me.inv, eq: me.eq, kills: me.kills, deaths: me.deaths, learnt: me.learnt ?? [] });
+  if (!G.on || !wallAt) return; store.set(net.recKey, { at: hostWall(), w: D.PROTOCOL, hp: Math.round(me.hp), food: Math.round(me.food), water: Math.round(me.water), x: me.x, y: me.y, z: me.z, inv: me.inv, eq: me.eq, kills: me.kills, deaths: me.deaths, learnt: me.learnt ?? [] });
 }
 addEventListener('pagehide', record);
 addEventListener('beforeunload', e => { if (G.on && me.hp > 0 && (keys.ControlLeft || keys.ControlRight)) e.preventDefault(); }); // Ctrl and W together would close the page: the browser asks first
@@ -165,7 +165,7 @@ addEventListener('keydown', e => {
   if (me.hp <= 0) return; if (G.invited && (k === 'KeyY' || k === 'KeyN')) { if (k === 'KeyY') net.send({ t: 'tribe', op: 'accept' }); G.invited = false; $('invite').hidden = true; return; }
   if (ui.panel === 'code') return k === 'Escape' ? closePanel() : undefined; if (k === 'Tab' || k === 'KeyI') return toggle('inv'); if (k === 'KeyM') return toggle('map'); if (k === 'KeyT') return toggle('tribe'); if (ui.panel) { if (k === 'Escape' || k === 'KeyE') closePanel(); if (k === 'KeyQ' && ui.panel === 'inv') ui.throwOut(); return; } if (!playing()) return; if (k === 'Escape' && G.soft) { for (const q in keys) keys[q] = false; $('pause').querySelector('h2').textContent = 'Paused'; $('resume').textContent = 'Back to the island'; return ui.open('pause'); }
   if (G.dev && (k === 'F2' || k === 'F3' || k === 'F4')) { e.preventDefault(); return cheat(k); }
-  if (e.ctrlKey && !['KeyC', 'KeyV', 'KeyR'].includes(k)) e.preventDefault(); if (k === 'ControlLeft' || k === 'ControlRight') { keys[k] = true; return G.noclip ? undefined : sit(); } if (me.sit && MOVES.includes(k)) rise();
+  if (e.ctrlKey && !['KeyC', 'KeyV', 'KeyR'].includes(k)) e.preventDefault(); if (k === 'ControlLeft' || k === 'ControlRight') { keys[k] = true; return; }
   keys[k] = true; if (k === 'Enter') { for (const q in keys) keys[q] = false; ui.chat(true); document.exitPointerLock?.(); } if (k === 'KeyQ' && me.inv[me.sel]) { net.send({ t: 'drop', a: 'inv', i: me.sel }); act.draw = act.reload = act.eat = 0; act.drawing = false; play('pick', 12); } if (/^Digit[1-6]$/.test(k)) select(+k[5] - 1); if (k === 'KeyE') use(); const it = held(); if (k === 'KeyR' && !it?.build) reload();
   if (it?.plan && k === 'KeyC') { const l = D.PLAN; G.piece = l[(l.indexOf(G.piece) + 1) % l.length]; ui.build(); play('click'); }
   if (it?.build) { if (k === 'KeyX' && target?.boat) net.send({ t: 'demolish', boat: target.boat.id }); if (k === 'KeyX' && target?.s) net.send({ t: 'demolish', s: target.s.s }); }
@@ -191,9 +191,9 @@ G.devKey = t => {
   try { localStorage.setItem(DEV, t); } catch { } if (G.dev) return ui.toast('Dev cheats are already on'); devProve(true, t);
 };
 function cheat(k) {
-  if (k === 'F2') { G.noclip = !G.noclip; me.vx = me.vy = me.vz = 0; if (me.sit) rise(); net.send({ t: 'cheat', k: 'noclip', on: G.noclip }); ui.toast(G.noclip ? 'Noclip on: fly where you look, Space up, Ctrl down' : 'Noclip off'); }
+  if (k === 'F2') { G.noclip = !G.noclip; me.vx = me.vy = me.vz = 0; net.send({ t: 'cheat', k: 'noclip', on: G.noclip }); ui.toast(G.noclip ? 'Noclip on: fly where you look, Space up, Ctrl down' : 'Noclip off'); }
   if (k === 'F3') { G.fast = G.fast === 1 ? 2 : G.fast === 2 ? 4 : 1; net.send({ t: 'cheat', k: 'speed', n: G.fast }); ui.toast(`Speed ${G.fast}x`); }
-  if (k === 'F4') { me.energy = me.air = 100; me.tired = false; net.send({ t: 'cheat', k: 'fill' }); ui.toast('Health, hunger, thirst and energy are full'); }
+  if (k === 'F4') { me.air = 100; net.send({ t: 'cheat', k: 'fill' }); ui.toast('Health, hunger and thirst are full'); }
   play('click');
 }
 function fly(dt) { // noclip: no ground, no walls, no falling
@@ -219,12 +219,6 @@ $('gfx').onchange = e => { set.gfx = e.target.value; tune(true); }; $('fpson').o
 const tuned = () => ui.open(G.on ? 'pause' : null); $('done').onclick = tuned; $('tune2').onclick = () => ui.open('settings'); addEventListener('keydown', e => { if (e.key === 'Escape' && ui.panel === 'settings') { e.stopImmediatePropagation(); tuned(); } }, true); knobsShow();
 const beats = { n: 0, t: 0 }; function count(dt) { if (!set.fps) return; beats.n++; beats.t += dt; if (beats.t < .5) return; $('fps').textContent = `${Math.round(beats.n / beats.t)} frames per second · ${view.dots()}`; beats.n = beats.t = 0; }
 
-// ---------------------------------------------------------------- sitting down
-const MOVES = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'], rise = () => { if (me.sit) { me.sit = 0; me.up = performance.now() / 1000 + .28; } };
-function sit() { // Ctrl: one of two ways to sit, by chance
-  if (me.horse) return ui.toast('Get off the horse first'); if (me.sit) return rise(); if (me.boat) return ui.toast('You cannot rest in a boat. Go ashore and sit down there'); if (me.swim || world.h(me.x, me.z) < -.35 && me.y < -.35) return ui.toast('You cannot sit down in the water');
-  if (!me.ground || me.climb) return; if (me.y - world.h(me.x, me.z) < .3 && world.slope(me.x, me.z) > .8) return ui.toast('It is too steep to sit here'); me.sit = Math.random() < .5 ? 1 : 2; me.vx = me.vz = 0; act.down = act.drawing = false; act.draw = 0; play('leaf', 9);
-}
 const floorAt = (x, y, z, yaw) => { const s = Math.sin(yaw), c = Math.cos(yaw); return (a, b) => { const d = world.ground(x + a * c + b * s, z - a * s + b * c, y, .6, 0) - y; return d < -.7 ? 0 : d; }; }; // the ground around somebody who sits, seen from them; the edge of a floor is not a slope
 const lean = (x, y, z, yaw) => { if (y - world.h(x, z) > .25) return 0; const s = Math.sin(yaw), c = Math.cos(yaw); return Math.max(-.5, Math.min(.5, Math.atan2(world.h(x - s * .6, z - c * .6) - world.h(x + s * .3, z + c * .3), .9))); }; // the ground under somebody who sits: how much it rises ahead
 
@@ -232,7 +226,6 @@ const lean = (x, y, z, yaw) => { if (y - world.h(x, z) > .25) return 0; const s 
 const aim = () => ({ y: me.yaw, p: me.pitch, s: me.sel, rt: (clock ?? hostNow()) - LAG });
 function click() {
   const it = held(), now = performance.now() / 1000; if (now < act.next || act.eat > 0) return; if (me.boat && it?.row) return;
-  if (me.sit && it?.kind !== 'food') { act.next = now + .35; return rise(); } // you can eat while you sit; for anything else you get up
   if (it?.plan || it?.kind === 'place') { act.next = now + .22; /* the plan builds after the button is held a second, see step() */ if (me.boat) return ui.toast('Get out of the boat first'); if (me.horse) return ui.toast('Get off the horse first'); const k = it.plan ? G.piece : it.id;
     if (it.plan) G.hold = now; if (ghost?.ok) { if (!it.plan) net.send({ t: 'build', c: ghost.c }); } else if (ghost) ui.toast(ghost.err); else ui.toast(k === 'ladder' || k === 'torch' ? 'Look at a wall' : k === 'net' ? 'Look at the edge of the water' : k === 'boat' ? 'Look at the water' : it.plan && !STRUCTS[k].place && k !== 'foundation' ? 'Look at a foundation to attach this' : 'Look at the ground'); return; }
   if (it?.kind === 'food') { act.eat = 1.1; act.next = now + 1.2; net.send({ t: 'eat', s: me.sel }); return play('eat'); }
@@ -273,17 +266,12 @@ function look() { // what the crosshair is on, and what E would do
     if (it?.kind === 'lock' && d.lock && mine) target.info = s.lock === 2 && it.code ? 'Click to change the code' : s.lock && !(it.code && s.lock === 1) ? `This ${name} is locked` : `Click to lock the ${name}`;
     if (it?.kind === 'bomb') target.info = `${d.name}, ${D.TIERS[m]}: ${Math.ceil(s.hp / D.BLAST.wall)} dynamite to break it`; } }
   if (me.horse && !target?.k) target = { ...target, k: 'h', id: me.horse, text: '' }; // E gets off
-  target?.info ? ui.prompt('', target.info) : target?.text ? ui.prompt('E', target.text) : me.tired && !me.sit && !me.horse && !me.boat && !me.swim && me.speed < 5 ? ui.prompt('Ctrl', 'Sit down and rest') : ui.prompt('', '');
+  target?.info ? ui.prompt('', target.info) : target?.text ? ui.prompt('E', target.text) : ui.prompt('', '');
   const kind = me.horse ? null : it?.plan ? G.piece : it?.kind === 'place' ? it.id : null; ghost = null;
   if (kind) { const c = world.aim(kind, me.x, me.y, me.z, yaw, pitch); if (c) { const short = it.plan && Object.entries(D.planCost(kind)).find(([id, n]) => D.count(me.inv, id) < n), err = world.check(c, G.friend, me.pid) ?? (short ? `You need ${short[1]} ${ITEMS[short[0]].name.toLowerCase()}` : null); ghost = { c, err, ok: !err }; if (err && !target?.info) ui.prompt('', err); } } view.showGhost(ghost?.c, ghost?.ok);
 }
 
 // ---------------------------------------------------------------- moving
-let shore = null, shoreAt = 0;
-function drift(now) { // too tired to swim: the waves carry you to the nearest land. [x, z] of the way there
-  if (now > shoreAt) { shoreAt = now + 1.2; shore = null; for (let R = 2; R < 420 && !shore; R += R < 40 ? 2 : 6) for (let i = 0; i < 32 && !shore; i++) { const a = i * .19635, x = me.x + Math.sin(a) * R, z = me.z + Math.cos(a) * R; if (world.h(x, z) > -.8 && !world.blocked(x, z, .5)) shore = [x, z]; } }
-  if (!shore) return [0, 0]; const x = shore[0] - me.x, z = shore[1] - me.z, l = Math.hypot(x, z) || 1; return [x / l, z / l];
-}
 const inSeat = (b, i) => { const k = D.BOAT.seats[i] ?? 0; return [b.x + Math.sin(b.yaw) * k, (b.y ?? 0) + D.BOAT.floor, b.z + Math.cos(b.yaw) * k]; };
 function row(dt) { // in a boat. Whoever steers moves it here, at once; everybody else is taken along
   const b = world.boats.get(me.boat); if (!b || b.x === undefined) return; const on = playing() && held()?.row && act.eat <= 0, f = on ? (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) : 0, r = on ? (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) : 0, mine = b.d === me.id, was = oar.n, B = D.BOAT;
@@ -302,7 +290,7 @@ function ride(dt) { // on a horse. It turns to where you look, or with A and D, 
   const s = Math.sin(me.hy), c = Math.cos(me.hy), hill = me.slide && world.steep(me.x, me.z); if (hill) { me.hv *= Math.exp(-dt * 2); const k = Math.min(1, dt * 2); me.vx += (-s * me.hv - me.vx) * k; me.vz += (-c * me.hv - me.vz) * k; } else if (me.ground || wet) { me.vx = -s * me.hv; me.vz = -c * me.hv; }
   if (wet) me.vy = Math.max(-3, Math.min(3, (-1.15 - me.y) * 3)); else if (on && keys.Space && me.ground && now >= (me.ready ?? 0)) { me.vy = H.jump; me.ground = false; me.ready = now + .5; }
   const x = me.x, z = me.z, fell = me.vy; world.move(me, dt, wet, H.r, H.h); if (me.ground && v > 1 && Math.hypot(me.x - x, me.z - z) < v * dt * .5) me.hv *= Math.exp(-dt * 9); // ran into something
-  if (me.ground) { if (me.sky > .25) { const k = tread(me.x, me.y, me.z); play(k, 2); play(k, 6); me.ready = now + .25; dip = Math.min(.2, Math.max(0, -fell) * .014); } me.sky = 0; } else me.sky = wet ? 0 : (me.sky ?? 0) + dt; Object.assign(me, { speed: v, swim: false, climb: false, back: f < 0 }); D.tire(me, dt, '');
+  if (me.ground) { if (me.sky > .25) { const k = tread(me.x, me.y, me.z); play(k, 2); play(k, 6); me.ready = now + .25; dip = Math.min(.2, Math.max(0, -fell) * .014); } me.sky = 0; } else me.sky = wet ? 0 : (me.sky ?? 0) + dt; Object.assign(me, { speed: v, swim: false, climb: false, back: f < 0 });
 }
 function dipIn(p, b, d) { // a blade goes into the water
   play('paddle', d); if (!p?.blade || !p.g.visible) return; const q = p.blade.clone(); p.hips.localToWorld(q); view.burst(q.x, .03, q.z, 0xcfe6ea, 6, 1, .032);
@@ -319,12 +307,12 @@ function fleet(dt) { // boats between the places the host sent, then everybody w
 }
 function walk(dt) {
   if (me.boat) return row(dt); if (me.horse) return ride(dt); if (G.noclip) return fly(dt); if (me.sit || performance.now() / 1000 < (me.up ?? 0)) me.vx = me.vz = 0;
-  const on = playing() && !me.sit && performance.now() / 1000 >= (me.up ?? 0), f = on ? (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) : 0, r = on ? (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) : 0, l = Math.hypot(f, r) || 1, shift = keys.ShiftLeft || keys.ShiftRight, bed = world.h(me.x, me.z); me.swim = bed < -1.05 && me.y < -.95; const run = shift && !(me.swim ? !me.energy : me.tired), spent = me.swim && !me.energy;
+  const on = playing() && !me.sit && performance.now() / 1000 >= (me.up ?? 0), f = on ? (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) : 0, r = on ? (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) : 0, l = Math.hypot(f, r) || 1, shift = keys.ShiftLeft || keys.ShiftRight, bed = world.h(me.x, me.z); me.swim = bed < -1.05 && me.y < -.95; const run = shift;
   let sp = (me.swim ? D.SWIM * (run ? 1.25 : 1) : run && f > 0 ? D.SPRINT : D.WALK) * D.slowOf(me.eq) * (G.fast ?? 1); if (act.drawing || act.eat > 0 || zoom > .3) sp *= .55; else if (act.reload > 0) sp *= .75; if (f < 0) sp *= .8;
-  const s = Math.sin(me.yaw), c = Math.cos(me.yaw), way = spent ? drift(performance.now() / 1000) : null; let tx = way ? way[0] * .95 : (-s * f + c * r) / l * sp, tz = way ? way[1] * .95 : (-c * f - s * r) / l * sp;
+  const s = Math.sin(me.yaw), c = Math.cos(me.yaw); let tx = (-s * f + c * r) / l * sp, tz = (-c * f - s * r) / l * sp;
   const hill = me.slide && world.steep(me.x, me.z); if (hill) { const u = Math.max(0, tx * hill[0] + tz * hill[1]); tx = (tx - hill[0] * u) * .6; tz = (tz - hill[1] * u) * .6; if (performance.now() > (walk.slip ?? 0)) { walk.slip = performance.now() + 260; play('gravel', 10); } } // too steep: you slide, and can only steer a little
   const k = Math.min(1, dt * (me.ground ? 13 : me.swim ? 4 : 2.2)); me.vx += (tx - me.vx) * k; me.vz += (tz - me.vz) * k;
-  if (me.swim) { const up = on && keys.Space && !spent ? 1 : 0, dive = !spent && f > 0 && me.pitch < -.35 ? me.pitch * 2.4 : 0, want = dive || up * 2.6 || (me.y < -2.2 && f > 0 && me.pitch < .2 ? 0 : (-1.36 - me.y) * 3.2); me.vy += (Math.max(-3, Math.min(up || dive ? 3 : 4.6, want)) - me.vy) * Math.min(1, dt * 5); /* left alone, the water lifts you up briskly */ if (me.y > -1.3 && me.vy > 0) me.vy = 0; } else if (on && keys.Space && me.ground && performance.now() / 1000 >= (me.ready ?? 0)) { me.vy = D.JUMP; me.ground = false; me.sky = .25; }
+  if (me.swim) { const up = on && keys.Space ? 1 : 0, dive = f > 0 && me.pitch < -.35 ? me.pitch * 2.4 : 0, want = dive || up * 2.6 || (me.y < -2.2 && f > 0 && me.pitch < .2 ? 0 : (-1.36 - me.y) * 3.2); me.vy += (Math.max(-3, Math.min(up || dive ? 3 : 4.6, want)) - me.vy) * Math.min(1, dt * 5); /* left alone, the water lifts you up briskly */ if (me.y > -1.3 && me.vy > 0) me.vy = 0; } else if (on && keys.Space && me.ground && performance.now() / 1000 >= (me.ready ?? 0)) { me.vy = D.JUMP; me.ground = false; me.sky = .25; }
   // a ladder: W climbs up and S climbs down, wherever you look; jump to let go
   const now = performance.now() / 1000, lad = !me.swim && now > (me.letGo ?? 0) && world.ladderAt(me.x, me.y, me.z);
   if (lad) { const n = Math.sin(lad.r), o = Math.cos(lad.r), top = me.y > lad.y + D.STOREY - .5, away = tx * n + tz * o; // away: how fast you walk out from the wall
@@ -336,7 +324,6 @@ function walk(dt) {
   me.back = f < 0; const fell = me.vy; world.move(me, dt, me.swim, undefined, undefined, me.climb); const v = Math.hypot(me.vx, me.vz);
   if (me.y < .5) for (const b of world.boats.values()) if (b.x !== undefined && Math.hypot(b.x - me.x, b.z - me.z) < 3.4) { const a = world.aside(b, me.x, me.z) - .3; if (a < 0) { const e = .05, gx = world.aside(b, me.x + e, me.z) - .3 - a, gz = world.aside(b, me.x, me.z + e) - .3 - a, q = Math.hypot(gx, gz) || 1; me.x -= gx / q * a; me.z -= gz / q * a; } } // not through a boat
   { const sub = D.underwater(world, me); me.air = Math.max(0, Math.min(100, (me.air ?? 100) + dt * 100 * (sub ? -1 / D.OXYGEN.secs : 1 / D.OXYGEN.back))); ui.air(me.air); if (sub && me.air < 25 && !walk.warned) { walk.warned = true; ui.toast('Running out of air! Swim up'); } if (!sub) walk.warned = false; } // the same count as the host's, to draw it smoothly
-  const had = me.energy; D.tire(me, dt * (me.swim && v > 3.1 ? D.ENERGY.fast : 1), me.sit ? 'sit' : me.swim ? v > .5 && !spent ? 'swim' : '' : v > 5 ? 'run' : ''); if (had && !me.energy) ui.toast(me.swim ? 'Too tired to swim. The waves carry you to the shore' : 'Out of breath. Press Ctrl to sit down and rest');
   // landing: one foot comes down, then the other. Only then, with the knees straight again, is there a next jump. Small steps down do not count
   if (me.swim || me.climb) me.sky = 0; else if (me.slide) me.sky = 0; else if (!me.ground) me.sky = (me.sky ?? 0) + dt; else { if (me.sky > .25) { me.ready = now + (v > 1.2 ? Math.min(.42, (.4 + .25 * v) / v) : .32) + Math.max(0, Math.min(.35, (-fell - 7.5) * .05)); if (v > 1) { bob = (Math.ceil(bob / 6.28319) + (view.self?.lead < 0 ? .5 : 0)) * 6.28319; stepAt = bob - .01; } dip = Math.min(.16, Math.max(0, -fell) * .013); } me.sky = 0; } me.speed = v; bob += dt * v * (me.swim ? 1.75 : me.ground || me.climb ? 6.28319 / (.8 + .5 * v) : .6); // one step for every PI, as long as a real one at this speed
   if (me.ground && v > 1 && bob > stepAt) { stepAt = (Math.floor(bob / Math.PI) + 1) * Math.PI; play(bed < -.12 && me.y < -.05 ? 'wade' : me.y > bed + .2 ? world.caveAt(me.x, me.z) ? 'gravel' : 'plank' : world.road(me.x, me.z) < 3.8 ? 'gravel' : bed < 2.2 || world.dry(me.x, me.z) > .5 ? 'sand' : bed > 40 || world.slope(me.x, me.z) > .75 || world.inCave(me.x, me.y, me.z) ? 'gravel' : 'step', v > 5.5 ? 4 : 9); } if (me.swim && v > .8 && bob > stepAt) { stepAt = bob + 5.2; play('swim', 5); }
@@ -399,7 +386,7 @@ function step(now, dt) {
     const it = held(); if (act.drawing) act.draw = Math.min(1, act.draw + dt / it.draw); act.swing = Math.min(1, act.swing + dt / (act.swingT || .4)); act.recoil = Math.max(0, act.recoil - dt * 4); act.eat = Math.max(0, act.eat - dt); act.reload = Math.max(0, act.reload - dt); sway = sway.map(v => v * Math.max(0, 1 - dt * 8)); shake = Math.max(0, shake - dt * 3); jolt = Math.max(0, jolt - dt * 7);
     const z = act.alt && it?.kind === 'gun' && !act.reload ? 1 : act.draw * .25; zoom += (z - zoom) * Math.min(1, dt * 9); const fov = 75 - zoom * (it?.scope ? 57 : it?.zoom ? 42 : 18); /* a telescope brings things closest */ if (Math.abs(cam.fov - fov) > .05) { cam.fov = fov; cam.updateProjectionMatrix(); } document.body.classList.toggle('zoom', zoom > .6);
     if (G.soft && edge && playing()) me.yaw -= edge * dt * 2;
-    G.ey = G.ey === undefined || Math.abs(G.ey - me.y) > 1.2 ? me.y : G.ey + (me.y - G.ey) * Math.min(1, dt * 18); others(dt); const k = me.ground ? Math.min(1, me.speed / 6) : 0; body(now, dt); camera(now, dt, k); ui.energy(me.energy, me.tired); view.hour = G.hour ?? D.clock(hostWall()); G.pour = G.rain ?? D.rain(hostWall()); ui.compass(me.yaw, view.hour); if (now - lastMini > .03) { lastMini = now; ui.mini(); }
+    G.ey = G.ey === undefined || Math.abs(G.ey - me.y) > 1.2 ? me.y : G.ey + (me.y - G.ey) * Math.min(1, dt * 18); others(dt); const k = me.ground ? Math.min(1, me.speed / 6) : 0; body(now, dt); camera(now, dt, k); view.hour = G.hour ?? D.clock(hostWall()); G.pour = G.rain ?? D.rain(hostWall()); ui.compass(me.yaw, view.hour); if (now - lastMini > .03) { lastMini = now; ui.mini(); }
     if (me.hp > 0) look(); else { view.showGhost(null); ui.prompt('', ''); ui.focus(null); } bars(); const eq = SLOTS.map(s => me.eq[s]?.id ?? 0); view.viewHands(it?.id ?? 0, D.SKINS[(metas.get(me.id)?.l ?? face)[0]], eq); view.moveHands({ swing: act.swing, draw: act.draw, empty: !D.count(me.inv, 'arrow'), reload: act.reload > 0 ? 1 - act.reload / act.reloadT : 0, recoil: act.recoil, eat: act.eat, bob: me.horse ? now * 9 : bob, speed: me.horse ? me.speed * .4 : me.speed ?? 0, zoom: it?.kind === 'gun' ? zoom : 0, sway, show: me.hp > 0 && (!view.self?.g.visible || (!me.sit && !me.boat && !me.horse && !(view.self.seated > .05))) }); if (now - lastRec > 3) { lastRec = now; record(); if (ui.panel === 'map') ui.map(); }
   } else if (stage.yaw !== undefined) { view.cam.rotation.y = stage.yaw + Math.sin(now * .18) * .02; pose(); actors.forEach((p, i) => { p.update(dt, { speed: 0, pitch: Math.sin(now * .7 + i) * .06 }); }); }
   for (const [id, b] of view.bombs) { b.left -= dt; const p = b.o.position; if (now > b.next) { b.next = now + (b.left < 2.5 ? .16 : .42); play('fuse', dist(p.x, p.z)); view.burst(p.x, p.y + .34, p.z, 0xffc53d, 3, 1.2, .035); } if (b.left < -3) view.unbomb(id); }

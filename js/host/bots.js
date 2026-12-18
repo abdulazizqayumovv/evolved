@@ -37,7 +37,7 @@ export function dress(sim, b) {
   if (b.weapon.a !== undefined) b.weapon.a = 1;
   b.inv[0] = b.weapon; b.inv[1] = b.tool; b.inv[2] = b.knife; b.inv[3] = D.makeSlot('cooked_boar', 3); b.inv[4] = D.makeSlot('hammer'); b.inv[5] = D.makeSlot(t > 2 ? 'iron_pickaxe' : t ? 'stone_pickaxe' : 'rock'); b.sel = 1;
   for (const id of T.eq) if (sim.rand() < .8) b.eq[ITEMS[id].slot] = D.makeSlot(id);
-  Object.assign(b, { energy: 100, tired: false, sit: 0, enemy: null, guardAt: 0, skip: null, job: null, thinkAt: 0, stuck: 0, brave: sim.rand(), ready: 0, side: sim.rand() < .5 ? -1 : 1, snack: 2 });
+  Object.assign(b, { sit: 0, enemy: null, guardAt: 0, skip: null, job: null, thinkAt: 0, stuck: 0, brave: sim.rand(), ready: 0, side: sim.rand() < .5 ? -1 : 1, snack: 2 });
 }
 export function botLoot(sim, b) {
   const l = [], add = (id, n) => l.push(D.makeSlot(id, n)), r = n => 1 + Math.floor(sim.rand() * n), t = b.tier;
@@ -96,7 +96,6 @@ export function updateBot(sim, b, dt) {
     }
   }
   b.yaw += Math.max(-7 * dt, Math.min(7 * dt, diff(b.yaw, yaw)));
-  if (b.sit && !b.enemy) speed = 0; else b.sit = 0; const fast = speed > WALK + .3; D.tire(b, dt, b.sit ? 'sit' : fast ? 'run' : ''); if (fast && b.tired) speed = WALK; // they get tired like everybody else
   speed *= D.slowOf(b.eq);
   const dir = b.walk ?? b.yaw; b.walk = null;
   let vx = -Math.sin(dir) * speed, vz = -Math.cos(dir) * speed;
@@ -181,7 +180,6 @@ function think(sim, b) {
     b.job = { k: scared ? 'flee' : 'fight', who: t }; return;
   }
   const j = b.job;
-  if (b.sit) { if (b.energy < 97) return; b.sit = 0; } else if (b.energy < 16 && calm && b.ground && !(own && within(b, own)) && sim.w.slope(b.x, b.z) < .5) { b.sit = sim.rand() < .5 ? 1 : 2; b.job = null; return; } // out of breath: sits down for a while
   if (j?.k === 'node' && j.who.alive) { if (sim.now < j.till) return; b.skip = j.who; } // cannot get there: try another one
   if (j?.k === 'hunt' && sim.animals.has(j.who.id) && sim.now < j.till) return;
   if (j?.k === 'go' && Math.hypot(j.x - b.x, j.z - b.z) > j.near && sim.now < j.till) return;

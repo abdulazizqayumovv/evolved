@@ -92,8 +92,7 @@ export class UI {
     if (short) mid.append(el('p', 'warn', `⚠ You don't have enough ${ITEMS[short[0]].name.toLowerCase()}!`)); return k;
   }
   hp(v) { $('hp').style.setProperty('--v', Math.max(0, v)); $('hp').lastChild.textContent = Math.ceil(v); $('hp').classList.toggle('low', v <= 25); }
-  air(v) { const n = Math.ceil(v); if (n === this.aKey) return; this.aKey = n; const e = $('air'); e.hidden = n >= 100; e.firstChild.style.width = v + '%'; e.classList.toggle('low', n <= 25); } // breath under water: a line above the energy, only while it is not full
-  energy(v, tired) { const n = Math.ceil(v), k = n + (tired ? '!' : ''); if (k === this.eKey) return; this.eKey = k; const e = $('energy'); e.firstChild.style.width = v + '%'; e.classList.toggle('low', tired || n <= 20); } // a thin line over the hotbar, no number
+  air(v) { const n = Math.ceil(v); if (n === this.aKey) return; this.aKey = n; const e = $('air'); e.hidden = n >= 100; e.firstChild.style.width = v + '%'; e.classList.toggle('low', n <= 25); } // breath under water: a thin line over the hotbar, only while it is not full
   need(f, w) { for (const [id, v] of [['food', f], ['water', w]]) { const e = $(id); e.style.setProperty('--v', Math.max(0, v)); e.lastChild.textContent = Math.ceil(v); e.classList.toggle('low', v <= 20); } }
   focus(t) { // [name, left, full] of what the crosshair is on
     const k = t ? t.join() : ''; if (k === this.fKey) return; this.fKey = k; const f = $('focus'); f.classList.toggle('on', !!t); if (!t) return; const n = Math.max(0, Math.round(t[1])), q = Math.max(0, Math.min(1, t[1] / t[2])); f.firstChild.textContent = t[0]; const b = f.children[1]; b.firstChild.style.width = q * 100 + '%'; b.firstChild.style.background = q > .6 ? '' : q > .3 ? 'var(--sun)' : 'var(--bad)'; b.lastChild.textContent = `${n} / ${t[2]}`;
